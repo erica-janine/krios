@@ -65,7 +65,6 @@ figure{margin:0}
 a.zoom{display:block;text-decoration:none}
 .chip{display:inline-block;font-size:15px;font-weight:650;padding:3px 10px;border-radius:999px;border:1px solid currentColor;letter-spacing:.02em}
 .c-high{color:var(--high)}.c-med{color:var(--med)}.c-low{color:var(--low)}.c-flag{color:var(--flag)}
-.placeholder{border:3px dashed var(--amber);background:repeating-linear-gradient(135deg,rgba(242,196,109,.07) 0 18px,transparent 18px 36px);color:var(--amber);border-radius:12px;padding:3px 12px;font-weight:650}
 
 /* takeaway + footer */
 .takeaway{margin:16px -64px 0 -64px;padding:14px 64px;background:linear-gradient(90deg,rgba(10,92,108,.55),rgba(14,74,88,.25));border-top:1px solid rgba(126,232,242,.35);display:flex;gap:18px;align-items:baseline}
@@ -134,8 +133,6 @@ body.scroll .step-hidden{visibility:visible!important;opacity:1!important}
 .chain{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .chain span{font:700 18px var(--mono);color:#0d1117;background:var(--cyan);padding:6px 10px;border-radius:8px}
 .chain em{font-style:normal;color:var(--cyan);font-size:22px;font-weight:700}
-.ph-card{width:1100px;min-height:420px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;border:4px dashed var(--amber);border-radius:24px;background:repeating-linear-gradient(135deg,rgba(242,196,109,.07) 0 22px,transparent 22px 44px)}
-.ph-card p{margin:0;font-family:var(--display);font-size:52px;font-weight:700;color:var(--amber);text-align:center;line-height:1.2;padding:0 40px}
 ol.steps{margin:0;padding-left:26px;font-size:19px;line-height:1.45}ol.steps li{margin-bottom:4px}ol.steps li::marker{color:var(--cyan);font-weight:800}
 .codes{display:flex;flex-wrap:wrap;gap:8px}.codes code{font-size:15px}
 .run h3{margin-bottom:4px}.run p{margin:0;font-size:16.5px;line-height:1.42}
@@ -220,6 +217,9 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
 #slide-17 .find{flex:0 0 340px}
 #slide-17 .find .li{display:flex;align-items:center;gap:8px;border-top:1px solid #d7e4e8;padding-top:7px;margin-top:2px}
 #slide-17 .find .li svg{width:22px;height:22px;flex:none}
+
+/* slide 5 Jackline table */
+#slide-5 table.t.jl td{padding:16px 20px}
 
 </style>
 </head>
@@ -347,13 +347,23 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
   <img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true">
   <footer class="sfoot"><span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span><span>4 / 17</span></footer>
 </section><!-- 5 -->
-<section id="slide-5" aria-roledescription="slide" aria-label="Slide 5 of 17: [Jackline framing — from Erica/Atlas]" class="slide" data-title="[Jackline framing — from Erica/Atlas]" data-placeholder="1">
-  <div class="body" style="align-items:center;justify-content:center">
-    <div class="ph-card" role="note" aria-label="Placeholder slide">
-      <p>[Jackline framing — from Erica/Atlas]</p>
-    </div>
+<section id="slide-5" aria-roledescription="slide" aria-label="Slide 5 of 17: The Jackline" class="slide" data-title="The Jackline">
+  <h2 style="margin-top:29px">The Jackline</h2>
+  <div class="body" style="flex-direction:column;gap:30px;justify-content:flex-start">
+    <p class="concl">A jackline is the line sailors clip into so they aren’t swept overboard. In KRIOS it is the governance discipline Shuriken clips into: the register, the tiers, the traceability.</p>
+    <table class="t jl" style="font-size:23px">
+      <caption class="sr-only">The Jackline: each term and what it means in KRIOS</caption>
+      <tbody>
+        <tr><td style="width:30%">The register</td><td>the evidence store (sources, evidence, claim links, decisions)</td></tr>
+        <tr><td>The tiers</td><td>source tiers T1/T2/T3 and claim grades</td></tr>
+        <tr><td>The traceability</td><td>an excerpt and locator on every record, and a run log of who did what</td></tr>
+        <tr><td>Clipping in</td><td>deterministic rules the LLM can’t override</td></tr>
+        <tr><td>Not swept off the deck</td><td>nothing excluded silently. Weak or contested evidence goes to the human.</td></tr>
+      </tbody>
+    </table>
   </div>
-  <aside class="notes-src"><p>[to be supplied by Erica]</p></aside>
+  <div class="takeaway"><span class="t">Takeaway</span><p>Shuriken does the iterative work. The Jackline makes sure every claim it hands back can be defended.</p></div>
+  <aside class="notes-src"><p>A jackline is the line sailors clip into so they aren’t swept overboard. In KRIOS it is the governance discipline Shuriken clips into: the register, the tiers, and the traceability.</p><p>Shuriken does the iterative work. The Jackline makes sure every claim it hands back can be defended.</p></aside>
   <img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true">
   <footer class="sfoot"><span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span><span>5 / 17</span></footer>
 </section><!-- 6 -->
