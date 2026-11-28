@@ -110,4 +110,4 @@ jobs:
             echo "No test reports were produced to attach."
             exit 1
           fi
-          gh release upload "$tag" "${files[@]}" --clobber
+          gh release upload --repo "${{ github.repository }}" "$tag" "${files[@]}" --clobber

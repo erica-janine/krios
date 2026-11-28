@@ -6,6 +6,24 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-28
+
+Governance fixes from the golden-set runs, a recorded contradiction decision
+that keeps the claim contested, `human_edit` for failed drafts, and a
+dark-by-default HTML report.
+
+### Known limitations
+
+- A claim whose only sources are T3 and below the credibility cutoff reads as
+  zero independent sources and is not marked `TIER3_ONLY`, because that
+  reason code counts admitted T3 sources only. The claim still grades Low and
+  is flagged; only the explanation is missing.
+- A run with no committed evidence (every source corroborative, below the
+  cutoff) cannot synthesise a draft. It ends on a `draft_review_failed` card
+  with no draft, so every option except `human_edit` stops the run with no
+  report, instead of a clear "no usable evidence" report. It stops safely,
+  without a finding.
+
 ### Added
 
 - `NO_STANCE` reason code (the closed set is now eleven). Before synthesis,
@@ -38,6 +56,9 @@ follows [Semantic Versioning](https://semver.org).
   rejection event carries the redacted echoed and expected claim text, the
   first position where they differ, and context. The listing points at the
   matching `llm_calls/` detail files.
+- `krios --version` prints the package version. The OpenAlex, Zotero, and
+  identifier-resolution user agents are built from `krios.__version__`, so
+  they no longer drift (the resolver still sent `0.0.1`).
 
 ### Changed
 
@@ -118,6 +139,10 @@ follows [Semantic Versioning](https://semver.org).
   (superseded_by_published_version:...)`.
 - The test suite unsets `OPENALEX_MAILTO`, so a shell set up for live runs no
   longer fails a retrieval test.
+
+- The release workflow attaches the test and coverage reports again. The
+  `release-reports` job ran `gh release upload` with no checkout and no
+  `--repo`, so it failed for v1.1.0 and the reports were never attached.
 
 ### Documentation
 

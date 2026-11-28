@@ -27,6 +27,7 @@ import os
 import re
 from typing import Any
 
+from krios import __version__
 from krios.evidence_store import Source
 from krios.http import HttpTransport
 from krios.shuriken.retrieval.errors import RetrievalError
@@ -139,7 +140,7 @@ class ZoteroAdapter:
             headers={
                 "Zotero-API-Key": self.api_key,
                 "Zotero-API-Version": "3",
-                "user-agent": "KRIOS-Shuriken/1.1.0",
+                "user-agent": f"KRIOS-Shuriken/{__version__}",
             },
             params={"q": term, "qmode": "everything", "format": "json", "limit": per_page},
         )

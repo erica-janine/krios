@@ -275,7 +275,7 @@ types; that choice is still open.
 
 ## Releases
 
-The current release is **v1.0.0**, the first public version. KRIOS follows
+The current release is **v1.2.0**. KRIOS follows
 [Semantic Versioning](https://semver.org). Each release is tagged `vX.Y.Z` and
 published on the [Releases page](https://github.com/erica-janine/krios/releases)
 with the test and coverage reports from CI attached. See
