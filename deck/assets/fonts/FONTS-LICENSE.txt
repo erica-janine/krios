@@ -1,0 +1,5 @@
+Fonts bundled locally so the deck works offline (no CDN):
+- Inter (variable): SIL Open Font License 1.1, https://github.com/rsms/inter
+- Oxanium (variable): SIL Open Font License 1.1, https://github.com/sevmeyer/oxanium
+- JetBrains Mono (variable): SIL Open Font License 1.1, https://github.com/JetBrains/JetBrainsMono
+Full license text: https://openfontlicense.org
