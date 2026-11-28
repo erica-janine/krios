@@ -262,10 +262,10 @@ The `docs/` folder holds the design summary, the runbook, and the test catalog.
 A documentation site, built from `docs/` and published with GitHub Pages, is
 planned and will cover how to run Shuriken, each component, and future releases.
 
-This repository is Erica Henson's Carnegie Mellon (Emeritus) Agentic AI
-capstone, and it lays groundwork for her PhD research.
-
-## License
+## License and Additional Information
 
 KRIOS is licensed under the [Apache License, Version 2.0](LICENSE).
 See [`NOTICE`](NOTICE) for the copyright attribution.
+
+*This repository is Erica Henson's Carnegie Mellon (Emeritus) Agentic AI
+capstone, and it lays groundwork for her PhD research.*
