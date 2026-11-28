@@ -34,6 +34,22 @@ pip install -e '.[embeddings]'
 Then set `[embeddings].provider` in `config/policy.toml` to `sentence-transformers`.
 The shipped default is the deterministic embedder, which does not download a model.
 
+### One virtualenv, several worktrees
+
+`pip install -e .` pins the virtualenv to the checkout it was run from. If you
+share one virtualenv across git worktrees, `krios` and `import krios` load that
+checkout's code, not the worktree you are in. Either run `pip install -e .`
+again from the worktree you want, or run commands with `PYTHONPATH=src` from
+the worktree root:
+
+```bash
+PYTHONPATH=src python -m krios.cli status --run-dir runs/live
+```
+
+`pytest` always tests the checkout it runs in: `tests/conftest.py` puts that
+checkout's `src/` first on the import path. To see which code a shell will
+load, run `python -c "import krios; print(krios.__file__)"`.
+
 ## Environment variables
 
 Nothing in this file, and nothing in the repo, holds a secret. The clients
@@ -95,7 +111,9 @@ prompt for later retrieval.
 pytest
 ```
 
-pytest sets `KRIOS_NETWORK=disabled` and `KRIOS_LLM=mock` in `tests/conftest.py`.
+pytest sets `KRIOS_NETWORK=disabled` and `KRIOS_LLM=mock` in `tests/conftest.py`,
+and unsets `OPENALEX_MAILTO` for every test, so a shell set up for live runs
+does not change the results.
 Adapter tests replay JSON fixtures under `tests/fixtures/`. Those fixtures are
 synthetic. The Extractor-Evaluator tests use `MockLLM`. No test calls OpenAlex,
 Zotero, Anthropic, or xAI.
@@ -194,15 +212,42 @@ krios decide --run-dir runs/synthetic-recall --card CARD --choice regrade \
 ```
 
 Other cards use the options printed by `krios status`. A reason is required.
-A contradiction card uses `--choice record_decision`. A draft that still
-fails after two revisions opens `draft_review_failed` with `edit`,
-`accept_flagged`, or `rerun`. The card lists each Critic review: the
+A contradiction card uses `--choice record_decision`. The decision settles
+the pair, so it is not reopened, and by default the claim stays contested
+with your decision shown next to it (`Contested: yes, decision recorded`), so
+it cannot be High. Set `[loops] decided_contradictions = "clear"` if a
+decision should clear the contest instead. A draft that still
+fails after two revisions opens `draft_review_failed` with `human_edit`,
+`accept_flagged`, `rerun`, or `end`. The card lists each Critic review: the
 verdict, the note, and any issues. Those fields are also in
 `critic_draft_verdict` events and in `state.json` under `critic_reviews`.
-`edit` ends the run without a finding.
-`accept_flagged` releases the last draft that passed the code checks and
-marks the Critic review as waived. `rerun` starts another capped review
-cycle. A hold stays paused until that decision is logged.
+
+- `human_edit` releases a draft you wrote or corrected. Print the held draft
+  with `krios draft --run-dir RUN --out draft.json`, edit the sentence text
+  (keep each sentence's claim id, grade, flags, and citations unless you mean
+  to change them), then pass it back:
+
+  ```bash
+  krios decide --run-dir RUN --card CARD --choice human_edit \
+    --reason "Corrected the misread figure" --draft-file draft.json
+  ```
+
+  `--draft-text '{...}'` takes the same JSON inline. The edited draft goes
+  through the same code checks as a model draft: committed and admitted
+  citations only, grades that match the store, every plan claim present,
+  source accounting, UK spelling in the prose, and no personal data. If a
+  check fails, the command prints the reasons and the card stays open. A
+  passing draft is released as human-edited and flagged: the report says the
+  researcher edited it after the Critic declined, the Critic did not review
+  the edited text, and no sentence counts as an official finding.
+- `accept_flagged` releases the last draft that passed the code checks and
+  marks the Critic review as waived.
+- `rerun` starts another capped review cycle.
+- `end` stops the run without a finding. Cards opened before `human_edit`
+  existed offer `edit` instead, which means the same thing: it never edited
+  any text.
+
+A hold stays paused until that decision is logged.
 
 A plan-approval card accepts `--choice edit --scope "..."`. When the scope
 text changes by more than whitespace, the default is to replan: the
@@ -255,7 +300,16 @@ new run, or the mode already saved on a resumed run. `summary` writes
 `llm_calls.jsonl`. `full` also writes each redacted prompt and response
 under `llm_calls/`. `krios calls --full` prints those files. Passing
 `--call-log` on `approve-plan` or `decide` changes the mode for that command
-and saves it.
+and saves it. The policy key `[run_log].call_log = "full"` turns it on for
+every new run.
+
+With `full` on, each `claim_mismatch` rejection (the Extractor-Evaluator
+echoed a claim that code did not accept as the one it was given) also records
+the redacted echoed and expected claim text, the first position where their
+folded forms differ, and the text around it. `krios calls --run-dir RUN
+--mismatches` lists every `claim_mismatch` in the run with those fields and the
+matching `llm_calls/` detail files, so you can read the exact prompt and
+response. Without `full`, the list still names each source and claim.
 
 By default every revised plan waits for a fresh approval. A follow-up that
 only restates the approved scope does not replace it. To pre-approve a
@@ -265,6 +319,17 @@ per-run cost ceiling. Code auto-approves a later revision only inside that
 grant: no wider scope, no new source adapter, no non-public material, and
 within the rounds and the budget. Anything else still stops for approval.
 `krios status` lists the envelope and each line `approved under envelope <hash>`.
+`envelope_rounds` counts plan revisions that code approved under the grant.
+`envelope_follow_up_rounds_run` counts follow-up rounds that searched under the
+envelope, whether or not they needed a revision.
+`envelope_spend_usd` counts only spend inside follow-up rounds, not synthesis
+or draft review afterward. A round that reaches the cap stops at the next
+model call (`envelope_boundary_stop` in the log), keeps the replies it already
+paid for (`budget_halt_kept_results`), holds any source it admitted
+but did not read as pending `UNVERIFIABLE` (`not_extracted_envelope_budget`),
+and waits on an `insufficient_evidence` card that says the spend cap was
+reached. Runs saved before this change show the old reading (all spend since
+the first follow-up), which overstates the envelope.
 The report lists those auto-approvals, and a stop, when a report is rendered.
 The shipped policy leaves this off. Set `[loops] follow_up_envelope = true`
 to grant the policy rounds and budget on every approval. Pass
@@ -332,9 +397,34 @@ Evaluation of Language Models` are the cases this covers.
 Deciding a card that is already resolved prints a notice and changes nothing:
 no new decision row and no new `researcher_decision` event. A contradiction
 the researcher already settled is not briefed again on the next follow-up.
-A new contradicting source opens one card, and that card quotes the earlier
-decision. The Critic's brief for that card includes both excerpts and the
+On a claim that already has a recorded decision, a new contradicting source
+that is not materially new is attached as a qualifier under that decision
+(`contradiction_qualified` in the log; no card, no Critic call). A materially
+new one (it outranks every contradictor the decision covered, or the
+unsettled T1/T2 contradictors reach three independent groups) opens one card
+per claim that carries every such pair, and that card quotes the earlier
+decision. Set `[loops] settled_contradictions = "card"` for the old behavior,
+one card per new pair. The Critic's brief includes both excerpts and the
 source metadata.
+
+An `insufficient_evidence` card says what the gate counted: the independent
+supporting T1/T2 groups against the three needed, and how many contradicting
+and neutral sources it lists for context only. Supporting excerpts are listed
+first. A card that lists seven T2 sources can still be short when only two of
+them support the claim.
+
+Before drafting, every admitted source the draft cannot cite gets a reason:
+`NO_STANCE` (read, neutral on every plan claim; still admitted, tier kept) or
+pending `UNVERIFIABLE` with `no_committed_excerpt` (every extractor reply was
+rejected). The report lists both with their notes. A draft can still fail
+`unaccounted_sources` if it leaves out a source that supports or contradicts
+a claim.
+
+The plan-approval card warns `direct_answer_missing` when no key claim
+directly answers the question: every key claim leads as a side branch
+("Secondary", "The effect of", "Mechanism", "depends on", "is moderated by")
+or covers less than 75% of the question's content words. It is a flag, not a
+block. Edit the scope so one key claim states the answer.
 
 The policy file sets a per-run cost ceiling of $5.00 (the proving-run value)
 and a wall clock of 1,800 seconds of active work. Time spent waiting at a card

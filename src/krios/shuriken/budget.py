@@ -34,6 +34,9 @@ COST_CEILING = "COST_CEILING"
 WALL_CLOCK = "WALL_CLOCK"
 STEP_CAP = "STEP_CAP"
 CALL_CEILING = "CALL_CEILING"
+# A follow-up round reached the approved envelope's spend cap. The controller
+# turns this into the envelope spend hold, not a budget card.
+ENVELOPE_BUDGET = "ENVELOPE_BUDGET"
 
 # Conservative fallback prices (USD per million tokens) for a model with no
 # configured price. They sit above every price configured on 2026-11-25.
@@ -106,6 +109,9 @@ class RunMeter:
     estimated_calls: int = 0
     active_seconds: float = 0.0
     grants: int = 1
+    # Absolute spend at which a follow-up round must stop. Set only while a
+    # follow-up round runs; never saved, so a restart cannot inherit it.
+    envelope_ceiling_usd: float | None = field(default=None, repr=False)
     _started: float | None = field(default=None, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
@@ -146,6 +152,13 @@ class RunMeter:
                 f"The run reached its cost ceiling of ${ceiling:.2f} "
                 f"(estimated spend ${self.cost_usd:.2f}). The state is saved. "
                 f"Choose resume to allow another ${step:.2f}, or end.",
+            )
+        window = self.envelope_ceiling_usd
+        if window is not None and self.cost_usd >= window:
+            return BudgetExceeded(
+                ENVELOPE_BUDGET,
+                f"The follow-up envelope spend cap was reached (estimated spend ${self.cost_usd:.2f}). "
+                "No further follow-up call was started.",
             )
         limit = self.clock_ceiling()
         if limit is not None and self.elapsed() >= limit:

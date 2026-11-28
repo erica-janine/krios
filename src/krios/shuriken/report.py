@@ -83,6 +83,7 @@ class SourceLine:
     reason_code: str | None
     doi: str | None = None
     url: str = ""
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -241,9 +242,12 @@ def reconcile(store: EvidenceStore, cited_source_ids: set[str]) -> Reconciliatio
 def non_cited_sources(store: EvidenceStore, cited_source_ids: set[str]) -> list[SourceLine]:
     """Every source the draft did not cite, with its latest reason code."""
     latest: dict[str, str] = {}
+    notes: dict[str, str] = {}
     for change in store.status_changes():
         if change.source_id and change.reason_code:
             latest[change.source_id] = change.reason_code
+            # The note says why (for a duplicate, which copy it duplicates).
+            notes[change.source_id] = (change.note or "").strip()
     lines: list[SourceLine] = []
     for source in sorted(store.sources(), key=lambda item: item.id):
         if source.id in cited_source_ids:
@@ -256,6 +260,7 @@ def non_cited_sources(store: EvidenceStore, cited_source_ids: set[str]) -> list[
                 reason_code=latest.get(source.id),
                 doi=source.doi,
                 url=source.url,
+                note=notes.get(source.id, ""),
             )
         )
     return lines
@@ -294,6 +299,7 @@ def render_report(
     critic_reasons: Sequence[str] | None = None,
     skipped_queries: dict[str, str] | None = None,
     governance_notes: Sequence[str] | None = None,
+    human_edited: bool = False,
 ) -> str:
     """Markdown report. Sections are always present, including when empty.
 
@@ -318,6 +324,7 @@ def render_report(
         critic_reasons=critic_reasons,
         skipped_queries=skipped_queries,
         governance_notes=governance_notes,
+        human_edited=human_edited,
     )
     return render_markdown(view)
 
@@ -497,7 +504,12 @@ def critic_reason_lines(reviews: object) -> tuple[str, ...]:
     return tuple(dict.fromkeys(str(item) for item in lines))
 
 
-def _review_line(critic_accepted: bool) -> str:
+def _review_line(critic_accepted: bool, human_edited: bool = False) -> str:
     if critic_accepted:
         return "accepted."
+    if human_edited:
+        return (
+            "the researcher replaced the draft text by hand after the Critic declined it. "
+            "Code checked the edited draft. The Critic did not review it."
+        )
     return "the researcher accepted this draft with flags. The Critic did not accept it."

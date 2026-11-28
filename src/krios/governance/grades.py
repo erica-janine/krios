@@ -1,8 +1,9 @@
 """Claim grades. Code assigns the grade. A critic score cannot change it.
 
 High needs at least ``min_independent_sources`` independent T1 or T2 sources
-at or above the credibility cutoff, and no unresolved contradiction. T3 never
-counts. A contested claim cannot be High. Legacy sources with no tier still
+at or above the credibility cutoff, and no contradiction. T3 never
+counts. A contested claim cannot be High, including one whose contradiction a
+human decision settled while keeping the claim contested. Legacy sources with no tier still
 count, so records written before tiering keep their meaning.
 """
 
@@ -47,6 +48,31 @@ class GradeResult:
     sufficient: bool
     reasons: list[str] = field(default_factory=list)
     reason_codes: list[ReasonCode] = field(default_factory=list)
+    # True when a human decision resolved the contradiction and kept the claim
+    # contested. The claim is contested, but no pair is waiting on a card.
+    decision_recorded: bool = False
+
+
+#: Status the engine writes when a decision keeps the claim contested.
+KEPT_CONTESTED = "contested"
+DECISION_RECORDED_REASON = "contested, decision recorded"
+
+
+def decision_kept_contested(store: EvidenceStore, claim_id: str) -> bool:
+    """True when a human decision on this claim kept it contested.
+
+    The engine records that as a claim-level RESEARCHER_DECISION status change
+    from ``contested`` to ``contested``. Status changes are append-only, so the
+    flag cannot be lost when the contradiction rows are marked resolved.
+    """
+    return any(
+        change.reason_code == ReasonCode.RESEARCHER_DECISION.value
+        and change.made_by == "human"
+        and change.source_id is None
+        and change.previous_status == "contested"
+        and change.new_status == KEPT_CONTESTED
+        for change in store.status_changes(claim_id=claim_id)
+    )
 
 
 def grade_claim(store: EvidenceStore, claim_id: str, config: Thresholds) -> GradeResult:
@@ -56,7 +82,11 @@ def grade_claim(store: EvidenceStore, claim_id: str, config: Thresholds) -> Grad
         raise KeyError(claim_id)
     primary, secondary, t3_only = _support_groups(store, claim_id, config)
     unresolved = len(store.contradictions(claim_id=claim_id, unresolved_only=True))
-    contested = unresolved > 0 and not config.allow_unresolved_contradictions
+    decided = decision_kept_contested(store, claim_id)
+    contested = (unresolved > 0 and not config.allow_unresolved_contradictions) or decided
+    contest_reason = (
+        f"{unresolved} unresolved contradiction(s)" if unresolved else DECISION_RECORDED_REASON
+    )
     codes: list[ReasonCode] = []
     reasons: list[str] = []
 
@@ -66,10 +96,10 @@ def grade_claim(store: EvidenceStore, claim_id: str, config: Thresholds) -> Grad
     elif contested and len(primary) >= 2:
         # Three sources with a contradiction, or two, stay below High.
         grade = Grade.MEDIUM
-        reasons.append(f"{unresolved} unresolved contradiction(s)")
+        reasons.append(contest_reason)
     elif contested:
         grade = Grade.LOW
-        reasons.append(f"{unresolved} unresolved contradiction(s)")
+        reasons.append(contest_reason)
     elif len(primary) >= config.min_independent_sources:
         grade = Grade.HIGH
     elif len(primary) >= 2:
@@ -92,7 +122,8 @@ def grade_claim(store: EvidenceStore, claim_id: str, config: Thresholds) -> Grad
             reasons.append("supported only by T3 sources")
 
     # Contested is a flag, not another reason code. The contradiction stays
-    # on the claim until a human decision clears it.
+    # on the claim after a human decision unless the policy says to clear it
+    # (``[loops] decided_contradictions = "clear"``).
     carries = grade is Grade.HIGH and not contested
     # A contested claim is never High. The branches above already prevent it.
     if contested and grade is Grade.HIGH:
@@ -111,6 +142,7 @@ def grade_claim(store: EvidenceStore, claim_id: str, config: Thresholds) -> Grad
         sufficient=sufficient,
         reasons=reasons,
         reason_codes=codes,
+        decision_recorded=decided,
     )
 
 

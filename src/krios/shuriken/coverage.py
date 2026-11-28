@@ -325,3 +325,139 @@ def _split_conjunctions(text: str) -> list[str]:
 
 def _clean_part(text: str) -> str:
     return normalize_scope(text).strip(" ,;").rstrip("?.")
+
+
+# -- direct-answer check ------------------------------------------------------
+#
+# Word coverage above checks that every part of the question is mapped
+# somewhere in the plan. It does not check that any key claim actually answers
+# the question. The golden-set plans showed the gap: each v1 plan named the
+# question's words but its only key claim was a side branch (a mechanism, a
+# moderator, a "depends on" condition). This check is deterministic and runs
+# on the plan card. It flags; it does not block or rewrite the plan.
+
+DIRECT_ANSWER_CARD_SENTENCE = (
+    " Warning: no key claim directly answers the question (direct_answer_missing). "
+    "Each key claim is framed as a side branch (a mechanism, moderator, condition, "
+    "or secondary point) or leaves out core terms of the question. Consider editing "
+    "the scope so one key claim states the answer."
+)
+DIRECT_ANSWER_MIN_COVERAGE = 0.75
+
+# A claim that leads with one of these is about a side branch of the question.
+_SIDE_LEAD = re.compile(
+    r"^(?:secondary\b|the\s+(?:effect|benefit|size|magnitude|advantage|strength|direction)\s+of\b|"
+    r"biases?\s+in\b|mechanisms?\b|moderators?\b|factors?\b|conditions?\b|"
+    r"under\s+what\b|when\b|whether\b|the\s+mechanism\b)",
+    re.IGNORECASE,
+)
+# A main-clause verb that turns the claim into a condition or a mechanism.
+_SIDE_FRAME = re.compile(
+    r"\b(?:depends?\s+on|is\s+conditional|are\s+conditional|(?:is|are)\s+an?\s+mechanism|"
+    r"mechanism\s+by\s+which|(?:is|are)\s+moderated\s+by)\b",
+    re.IGNORECASE,
+)
+_LABEL = re.compile(r"^\s*(?:direct\s+answer|main\s+claim|primary\s+claim|answer)\s*:\s*", re.IGNORECASE)
+_ACRONYM_PAREN = re.compile(r"\(([A-Z][A-Za-z0-9-]{1,10})\)")
+
+
+@dataclass(frozen=True)
+class DirectAnswer:
+    """Whether some key claim directly answers the question."""
+
+    answered: bool
+    best_index: int | None
+    best_coverage: float
+    side_framed: tuple[int, ...]
+
+
+def assess_direct_answer(question: str, key_claims: Sequence[str]) -> DirectAnswer:
+    """Deterministic check that at least one key claim states the answer.
+
+    A key claim answers directly when (1) it covers at least
+    ``DIRECT_ANSWER_MIN_COVERAGE`` of the question's concepts (content words,
+    with "long form (ACRONYM)" counted once and matched by either form), and
+    (2) it is not framed as a side branch: it does not lead with "Secondary",
+    "The effect of", "Biases in", "Mechanism", "Moderators", "When", and the
+    like, and its first clause does not turn on "depends on", "is
+    conditional", "is a mechanism", or "is moderated by". A leading label
+    such as "Direct answer:" is ignored. Qualifiers later in the sentence
+    ("although the effect varies by task") are allowed.
+    """
+    concepts = _question_concepts(question)
+    best_index: int | None = None
+    best_cov = 0.0
+    side: list[int] = []
+    answered = False
+    for index, raw in enumerate(key_claims):
+        text = _LABEL.sub("", raw or "")
+        cov = _concept_coverage(concepts, text)
+        framed = _side_framed(text)
+        if framed:
+            side.append(index)
+        if cov > best_cov or best_index is None:
+            best_index, best_cov = index, cov
+        if not framed and cov >= DIRECT_ANSWER_MIN_COVERAGE:
+            answered = True
+            best_index, best_cov = index, cov
+            break
+    if not key_claims:
+        best_index = None
+    return DirectAnswer(answered or not concepts, best_index, round(best_cov, 3), tuple(side))
+
+
+def direct_answer_card_sentence(result: DirectAnswer) -> str:
+    """Sentence appended to the plan card. Empty when a claim answers directly."""
+    return "" if result.answered else DIRECT_ANSWER_CARD_SENTENCE
+
+
+def _side_framed(text: str) -> bool:
+    stripped = text.strip()
+    if _SIDE_LEAD.match(stripped):
+        return True
+    first_clause = re.split(r"[:;,]", stripped, maxsplit=1)[0]
+    return bool(_SIDE_FRAME.search(first_clause))
+
+
+def _question_concepts(question: str) -> list[set[str]]:
+    """Each concept is a set of alternative folded tokens (any one matches).
+
+    A "long form (ACRONYM)" pair counts as one concept that either form
+    satisfies. The long form is found by walking back from the parenthesis
+    until the initials of its content words spell the acronym, so "learning
+    from human feedback (RLHF)" skips "from".
+    """
+    text = normalize_scope(question)
+    concepts: list[set[str]] = []
+    for match in list(_ACRONYM_PAREN.finditer(text)):
+        acronym = match.group(1)
+        before = text[: match.start()].rstrip().split(" ")
+        initials = ""
+        span: list[str] = []
+        for word in reversed(before):
+            span.insert(0, word)
+            cleaned = word.strip(",;:").casefold()
+            if cleaned and cleaned not in _STOP:
+                initials = cleaned[0] + initials
+            if initials == acronym.casefold():
+                break
+        if initials != acronym.casefold():
+            continue
+        long_form = " ".join(span)
+        concepts.append(_tokens(acronym) | {"\0" + long_form.casefold()})
+        text = text.replace(f"{long_form} ({acronym})", " ")
+    for token in sorted(_tokens(text)):
+        concepts.append({token})
+    return concepts
+
+
+def _concept_coverage(concepts: list[set[str]], claim: str) -> float:
+    if not concepts:
+        return 1.0
+    found = _tokens(claim)
+    lowered = normalize_scope(claim).casefold()
+    hits = 0
+    for concept in concepts:
+        if any((item.startswith("\0") and item[1:] in lowered) or item in found for item in concept):
+            hits += 1
+    return hits / len(concepts)

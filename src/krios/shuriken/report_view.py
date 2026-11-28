@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from krios.evidence_store import EvidenceStore, Source
+from krios.governance.grades import decision_kept_contested
 from krios.policy import Policy
 from krios.shuriken.agents.schemas import SynthesisDraft
 from krios.shuriken.report import (
@@ -56,6 +57,11 @@ _REASON_FIELDS = ("reasons", "reason", "note", "notes", "rationale")
 FLAGGED_RELEASE_NOTE = (
     "The researcher accepted this draft with flags. The claims below are released "
     "and labelled as flagged. They are not official findings."
+)
+HUMAN_EDITED_RELEASE_NOTE = (
+    "The researcher edited this draft by hand after the Critic declined it. Code "
+    "checked the citations, grades, and source accounting. The claims below are "
+    "released and labelled as flagged. They are not official findings."
 )
 FLAGGED_SECTION_POINTER = (
     "None. The released claims are listed under Findings and labelled as flagged."
@@ -170,6 +176,8 @@ class SentenceView:
     contested: bool
     flagged: bool
     citations: tuple[CitationView, ...]
+    # The claim is contested and a human decision is recorded on it.
+    decision_recorded: bool = False
 
 
 @dataclass(frozen=True)
@@ -212,6 +220,12 @@ class ExcludedView:
     status: str
     reason_code: str
     biblio: Biblio
+    note: str = ""
+
+    @property
+    def reason_text(self) -> str:
+        """The reason code with its note, for example ``DUPLICATE (same_doi:dup-b)``."""
+        return f"{self.reason_code} ({self.note})" if self.note else self.reason_code
 
 
 @dataclass(frozen=True)
@@ -243,6 +257,7 @@ class ReportView:
     critic_accepted: bool
     critic_reasons: tuple[str, ...] | None
     release_flagged: bool
+    human_edited: bool
     findings_note: str
     findings: tuple[ClaimView, ...]
     flagged: tuple[ClaimView, ...]
@@ -308,15 +323,19 @@ def build_report_view(
     critic_reasons: Sequence[str] | None = None,
     skipped_queries: dict[str, str] | None = None,
     governance_notes: Sequence[str] | None = None,
+    human_edited: bool = False,
 ) -> ReportView:
     """Arrange one released draft for the report. This does not write a file."""
     cited = set(_cited_sources(store, draft))
     counts = reconcile(store, cited)
+    human_edited = bool(human_edited) and not critic_accepted
     release_flagged = not critic_accepted
     finding_indexes, flagged_indexes = _split_sentences(draft, critic_accepted)
     findings = _claim_groups(store, draft, finding_indexes, release_flagged=release_flagged)
     flagged = _claim_groups(store, draft, flagged_indexes, release_flagged=False)
-    note = FLAGGED_RELEASE_NOTE if release_flagged and findings else ""
+    note = ""
+    if release_flagged and findings:
+        note = HUMAN_EDITED_RELEASE_NOTE if human_edited else FLAGGED_RELEASE_NOTE
     references = _references(store, draft)
     evidence_ids = [evidence_id for ref in references for evidence_id in ref.evidence_ids]
     cleaned_reasons = _clean_reasons(critic_reasons)
@@ -324,10 +343,11 @@ def build_report_view(
         question=question,
         plan_version=plan_version,
         plan_hash=plan_hash,
-        critic_line=_review_line(critic_accepted),
+        critic_line=_review_line(critic_accepted, human_edited),
         critic_accepted=critic_accepted,
         critic_reasons=cleaned_reasons,
         release_flagged=release_flagged,
+        human_edited=human_edited,
         findings_note=note,
         findings=findings,
         flagged=flagged,
@@ -502,6 +522,7 @@ def _claim_groups(
             citations=tuple(
                 _citation(store, citation.evidence_id, citation.locator) for citation in sentence.citations
             ),
+            decision_recorded=sentence.contested and decision_kept_contested(store, sentence.claim_id),
         )
         if sentence.claim_id not in grouped:
             order.append(sentence.claim_id)
@@ -543,14 +564,32 @@ def _contests(store: EvidenceStore, draft: SynthesisDraft) -> tuple[ContestView,
     return tuple(blocks)
 
 
+def contested_label(contested: bool, decision_recorded: bool) -> str:
+    """How the report names a claim's contest state."""
+    if not contested:
+        return "no"
+    return "yes, decision recorded" if decision_recorded else "yes"
+
+
 def _decisions(store: EvidenceStore) -> tuple[DecisionView, ...]:
+    """Human decisions, oldest first. An identical repeat is listed once.
+
+    A repeat has the same text and the same claim as an earlier line, as when
+    one researcher note is recorded on two cards. The store keeps every row;
+    only the list in the report is deduplicated.
+    """
     found: list[DecisionView] = []
+    seen: set[tuple[str, str | None]] = set()
     for item in store.decisions():
         if item.made_by != "human":
             continue
         text = " ".join((item.rationale or item.description or "").split())
         if not text:
             continue
+        key = (text, item.claim_id)
+        if key in seen:
+            continue
+        seen.add(key)
         found.append(DecisionView(rationale=text, claim_id=item.claim_id, created_at=item.created_at))
     return tuple(found)
 
@@ -567,6 +606,7 @@ def _excluded(store: EvidenceStore, cited: set[str]) -> tuple[ExcludedView, ...]
                 status=item.status,
                 reason_code=item.reason_code or "UNACCOUNTED",
                 biblio=biblio,
+                note=item.note if item.reason_code else "",
             )
         )
     return tuple(rows)
@@ -680,7 +720,7 @@ def _claim_markdown(claim: ClaimView) -> list[str]:
         lines.extend(
             [
                 f"- Grade: {sentence.grade}",
-                f"- Contested: {'yes' if sentence.contested else 'no'}",
+                f"- Contested: {contested_label(sentence.contested, sentence.decision_recorded)}",
                 f"- Flagged: {'yes' if sentence.flagged else 'no'}",
                 "",
                 sentence.text,
@@ -739,7 +779,7 @@ def _citation_markdown(citation: CitationView) -> str:
 
 
 def _excluded_markdown(item: ExcludedView) -> str:
-    base = f'- {item.source_id} | "{item.title}" | {item.status} | {item.reason_code}'
+    base = f'- {item.source_id} | "{item.title}" | {item.status} | {item.reason_text}'
     links = item.biblio.links_markdown()
     if links:
         return f"{base} | {links}"

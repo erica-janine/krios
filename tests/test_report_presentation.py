@@ -173,7 +173,7 @@ def test_html_report_is_self_contained_and_escapes_text() -> None:
     )
     page = render_html(view, run_label="fixture", cost_usd=1.81, active_seconds=1153)
     assert page.startswith("<!DOCTYPE html>")
-    assert "prefers-color-scheme: dark" in page
+    assert '<html lang="en" data-theme="dark">' in page
     assert "@media print" in page
     assert "@media (max-width: 900px)" in page
     assert 'id="ref-table"' in page
@@ -241,7 +241,8 @@ def _assert_branded_key_table(page: str) -> None:
     assert 'alt="Shuriken"' in page
     assert "krios-banner" in page
     assert "shuriken-badge" in page
-    assert 'media="(prefers-color-scheme: light)"' in page
+    assert "brand-dark" in page
+    assert "brand-light" in page
     assert 'class="key-table"' in page
     assert ">Term<" in page
     assert ">Meaning<" in page
@@ -418,3 +419,112 @@ def _store() -> EvidenceStore:
         )
     )
     return store
+
+
+def _fixture_view():
+    store = _store()
+    view = build_report_view(
+        question=QUESTION,
+        plan_version=1,
+        plan_hash="abc",
+        draft=_draft(),
+        store=store,
+        policy=load_policy(),
+        run_id=run_identifier(QUESTION),
+        critic_accepted=False,
+        llm_mode="mock",
+    )
+    return store, view
+
+
+def _css(page: str) -> str:
+    return page.split("<style>", 1)[1].split("</style>", 1)[0]
+
+
+def _hex_to_rgb(value: str) -> tuple[float, float, float]:
+    value = value.lstrip("#")
+    return tuple(int(value[i : i + 2], 16) / 255 for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _luminance(value: str) -> float:
+    def lin(c: float) -> float:
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (lin(c) for c in _hex_to_rgb(value))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a: str, b: str) -> float:
+    la, lb = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def _root_vars(css: str, selector: str) -> dict[str, str]:
+    import re
+
+    block = css.split(selector + " {", 1)[1].split("}", 1)[0]
+    return dict(re.findall(r"(--[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", block))
+
+
+def test_html_is_dark_by_default_with_light_toggle() -> None:
+    from krios.shuriken.report_html import render_html
+
+    store, view = _fixture_view()
+    page = render_html(view, run_label="fixture")
+    css = _css(page)
+    root = _root_vars(css, ":root")
+    assert root["--bg"] == "#101716"
+    assert _luminance(root["--bg"]) < 0.05
+    assert "color-scheme: dark" in css
+    # No OS-preference switch: dark does not depend on the viewer's setting.
+    assert "prefers-color-scheme" not in css
+    assert 'class="theme-toggle"' in page
+    assert 'data-theme", light ? "light" : "dark"' in page
+    # Light stays available through the toggle, with the original palette.
+    assert _root_vars(css, ':root[data-theme="light"]')["--bg"] == "#f6f4ef"
+    store.close()
+
+
+def test_html_dark_palette_has_readable_contrast() -> None:
+    from krios.shuriken.report_html import render_html
+
+    store, view = _fixture_view()
+    css = _css(render_html(view, run_label="fixture"))
+    store.close()
+    root = _root_vars(css, ":root")
+    for fg, bg in (
+        ("--text", "--bg"),
+        ("--text", "--card"),
+        ("--muted", "--bg"),
+        ("--muted", "--card"),
+        ("--teal-dark", "--bg"),
+        ("--high", "--high-bg"),
+        ("--medium", "--medium-bg"),
+        ("--low", "--low-bg"),
+        ("--flag", "--flag-bg"),
+        ("--ok", "--ok-bg"),
+        ("--t1", "--t1-bg"),
+        ("--t2", "--t2-bg"),
+        ("--t3", "--t3-bg"),
+    ):
+        assert _contrast(root[fg], root[bg]) >= 4.5, (fg, bg)
+
+
+def test_html_brand_images_have_dark_default_and_light_variant() -> None:
+    from krios.shuriken.report_html import _brand_data_uris, render_html
+
+    uris = _brand_data_uris()
+    store, view = _fixture_view()
+    page = render_html(view, run_label="fixture")
+    store.close()
+    css = _css(page)
+    assert uris["krios-banner-dark.png"] in page
+    assert uris["krios-banner-light.png"] in page
+    assert uris["shuriken-badge-dark.png"] in page
+    assert uris["shuriken-badge-light.png"] in page
+    assert ":root .brand-light { display: none; }" in css
+    # Print forces the light palette and light artwork on white paper.
+    printed = css.split("@media print", 1)[1]
+    assert "--bg: #f6f4ef" in printed
+    assert ".brand-light { display: block !important; }" in printed
+    assert ".theme-toggle" in printed

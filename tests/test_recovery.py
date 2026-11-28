@@ -9,6 +9,7 @@ DOI can be resolved by title and year, or by an arXiv, ACL, or OpenAlex id.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,8 @@ def test_resolved_pair_is_not_reopened_and_a_new_source_is(tmp_path: Path) -> No
     assert _events(quiet).count("researcher_decision") == events + 1
 
     fresh, _fresh_client = _conflict_session(tmp_path, "fresh", follow_rows=[_row("s5", FOLLOW, CONTRA)])
+    # The pre-fix behavior, one card per new pair, is still available as policy.
+    fresh.policy = replace(fresh.policy, loops=replace(fresh.policy.loops, settled_contradictions="card"))
     fresh.start(QUESTION)
     fresh.approve("Scope is right")
     first = _open(fresh, "genuine_contradiction")

@@ -143,7 +143,10 @@ def test_cost_ceiling_halts_before_the_next_call_and_resumes_without_double_extr
     assert len(extractor.calls) == 2
     assert view.phase == Phase.ESCALATED.value
     assert session.carries_finding is False
-    assert session.engine.store.evidence() == []
+    # The two replies already paid for are kept, not thrown away with the batch.
+    assert len(session.engine.store.evidence()) == 2
+    kept = [event for event in _events(session.run_dir) if event["event"] == "budget_halt_kept_results"]
+    assert kept and kept[-1]["kept_pairs"] == 2 and kept[-1]["refused_pairs"] == 1
     card = _open(session, "budget_or_cap")
     assert BUDGET_NOTE in card.uncertainty
     assert "cost ceiling of $0.01" in card.uncertainty
@@ -164,7 +167,8 @@ def test_cost_ceiling_halts_before_the_next_call_and_resumes_without_double_extr
     resumed.decide(card.id, "resume", "Raise the synthetic ceiling for this run")
     assert resumed.phase is not Phase.ESCALATED
     assert len(resumed.engine.store.evidence()) == 3
-    assert len(extractor.calls) == 5
+    # Only the refused pair is called again. Before, all three were re-billed.
+    assert len(extractor.calls) == 3
     assert resumed.meter.grants == 2
     assert any(item.made_by == "human" for item in resumed.engine.store.decisions())
 

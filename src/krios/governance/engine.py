@@ -26,10 +26,10 @@ from krios.governance.credibility import score_credibility
 from krios.governance.errors import GovernanceError
 from krios.governance.identity import duplicate_reason, verifiable_identifier
 from krios.shuriken.retrieval.normalize import normalize_doi
-from krios.governance.grades import GradeResult
+from krios.governance.grades import KEPT_CONTESTED, GradeResult
 from krios.governance.grades import grade_claim as compute_grade
 from krios.governance.reasons import ReasonCode
-from krios.governance.tiers import ceiling_for, exceeds_ceiling, initial_tier
+from krios.governance.tiers import ceiling_for, exceeds_ceiling, initial_tier, tier_rank
 from krios.guardrails.content import isolate_as_data, scan_untrusted
 from krios.guardrails.lanes import GuardrailDecision, Lane
 from krios.policy import Policy, load_policy
@@ -298,11 +298,22 @@ class GovernanceEngine:
         *,
         made_by: str,
         excerpt_ids: list[str] | None = None,
+        keep_best: bool = False,
     ) -> TierDecision:
         """Accept a tier at or below the ceiling. A proposal above it is refused.
 
         An agent proposal with no excerpt ids is discarded. The stored tier
         does not change. A human override uses ``apply_human_decision``.
+
+        ``keep_best`` is for per-excerpt proposals (the Extractor-Evaluator
+        proposes a tier once for every claim a source is read against). The
+        first such proposal replaces the metadata starting tier. Later ones
+        keep the best tier any excerpt has earned, still capped by the
+        ceiling, so a source that earned T2 on one claim is not knocked down
+        to T3 because it was also read against a claim it barely touches.
+        Without ``keep_best`` (the Critic's tier challenge) the proposal is a
+        deliberate re-rating and replaces the stored tier, and it also resets
+        the earned tier so later per-excerpt proposals rebase on it.
         """
         if made_by not in {"agent", "code"}:
             raise GovernanceError("a person records a tier change with a researcher decision")
@@ -351,8 +362,26 @@ class GovernanceEngine:
                 made_by=made_by,
             )
             return TierDecision(False, source.tier, ceiling, decision)
-        source.tier = proposed
+        previous = source.tier
+        if keep_best and source.tier_earned is not None and tier_rank(source.tier_earned) >= tier_rank(proposed):
+            stored = source.tier_earned
+        else:
+            stored = proposed
+        source.tier = stored
+        source.tier_earned = stored
         self.store.update_source(source)
+        if keep_best and stored != proposed:
+            # The lower proposal is logged, not applied. The tier stays at the
+            # best one an excerpt earned.
+            self.emit(
+                "tier_kept_best",
+                source_id=source_id,
+                proposed=proposed,
+                tier=stored,
+                previous=previous,
+                excerpt_ids=excerpts,
+                lane=Lane.PASS_AND_LOG.value,
+            )
         decision = self._pass(
             checkpoint="evidence",
             summary="Tier proposal accepted",
@@ -520,6 +549,80 @@ class GovernanceEngine:
             note=note.strip(),
         )
 
+    def mark_no_stance(self, source_id: str, *, excerpt_ids: list[str]) -> GuardrailDecision:
+        """Disclose an admitted source whose every committed excerpt is neutral.
+
+        The source was read and judged on topic, but it neither supports nor
+        contradicts any plan claim, so a draft has nothing to cite it for. It
+        is not off topic and it is not excluded: the status stays admitted,
+        its tier is untouched, and the report lists it with ``NO_STANCE`` and
+        the neutral excerpt ids. A second call is a no-op.
+        """
+        excerpts = sorted(excerpt_ids)
+        if not excerpts:
+            raise GovernanceError("a no-stance disclosure needs the neutral excerpt ids")
+        source = self._require_source(source_id)
+        latest = self.store.status_changes(source_id=source_id)
+        if latest and latest[-1].reason_code == ReasonCode.NO_STANCE.value:
+            return GuardrailDecision(
+                lane=Lane.FLAG,
+                checkpoint="output",
+                summary="Source already disclosed as having no stance",
+                reason_code=ReasonCode.NO_STANCE.value,
+            )
+        return self._change(
+            reason=ReasonCode.NO_STANCE,
+            new_status=source.status,
+            previous_status=source.status,
+            lane=Lane.FLAG,
+            checkpoint="output",
+            summary="Source read but neutral on every plan claim",
+            source_id=source_id,
+            rule_or_excerpt_id=",".join(excerpts),
+            note="neutral_on_every_plan_claim",
+        )
+
+    def hold_unextracted(self, source_id: str, *, note: str = "no_committed_excerpt") -> GuardrailDecision:
+        """Hold an admitted source that has no committed excerpt at synthesis.
+
+        Extraction ran but produced nothing code could commit (for example the
+        model echoed a different claim, or every reply was malformed). The
+        source cannot be cited and must not sit admitted with no reason, or
+        the output checkpoint rejects every draft as ``unaccounted_sources``.
+        It moves to pending with ``UNVERIFIABLE`` and the note, for a person
+        to review. A second call is a no-op.
+        """
+        if not note.strip():
+            raise GovernanceError("an extraction hold needs a reason")
+        source = self._require_source(source_id)
+        latest = self.store.status_changes(source_id=source_id)
+        if (
+            source.status == "pending"
+            and latest
+            and latest[-1].reason_code == ReasonCode.UNVERIFIABLE.value
+            and latest[-1].note == note.strip()
+        ):
+            return GuardrailDecision(
+                lane=Lane.HOLD_FOR_REVIEW,
+                checkpoint="output",
+                summary="Source already held with no committed excerpt",
+                reason_code=ReasonCode.UNVERIFIABLE.value,
+            )
+        previous = source.status
+        source.status = "pending"
+        self.store.update_source(source)
+        return self._change(
+            reason=ReasonCode.UNVERIFIABLE,
+            new_status="pending",
+            previous_status=previous,
+            lane=Lane.HOLD_FOR_REVIEW,
+            checkpoint="output",
+            summary="Source held for review because extraction committed no excerpt",
+            source_id=source_id,
+            rule_or_excerpt_id=note.strip(),
+            note=note.strip(),
+        )
+
     def _exclude_off_topic(
         self,
         source_id: str,
@@ -679,6 +782,8 @@ class GovernanceEngine:
         source.status = new_status
         if tier is not None:
             source.tier = tier
+            # Later per-excerpt proposals keep the best of this and what they earn.
+            source.tier_earned = tier
         self.store.update_source(source)
         change = self._change_row(
             reason=ReasonCode.RESEARCHER_DECISION,
@@ -726,12 +831,16 @@ class GovernanceEngine:
         claim.flagged = result.flagged
         claim.carries_finding = result.carries_finding
         self.store.update_claim(claim)
-        lane = Lane.HOLD_FOR_REVIEW if result.contested else Lane.FLAG if result.flagged else Lane.PASS_AND_LOG
+        if result.contested and not result.decision_recorded:
+            lane = Lane.HOLD_FOR_REVIEW
+        else:
+            lane = Lane.FLAG if result.flagged else Lane.PASS_AND_LOG
         self.emit(
             "grade",
             claim_id=claim_id,
             grade=result.grade.value,
             contested=result.contested,
+            decision_recorded=result.decision_recorded,
             carries_finding=result.carries_finding,
             sufficient=result.sufficient,
             reason_codes=[code.value for code in result.reason_codes],
@@ -856,8 +965,70 @@ class GovernanceEngine:
         grade = self.grade_claim(claim_id)
         return ConflictResult("substantive", brief, self._brief_calls[claim_id], ruling_discarded, grade)
 
+    def attach_qualifier(self, claim_id: str, evidence_a_id: str, evidence_b_id: str, *, note: str) -> None:
+        """Record a contradiction as a qualifier under an earlier human decision.
+
+        Used only by the settled-contradiction policy: the claim already has a
+        recorded researcher decision and the new pair is not materially new.
+        The contradiction row is stored already resolved, with ``note`` naming
+        the decision it falls under, so the claim is not reopened and no
+        Critic brief is bought. The report still shows it as a contested
+        block with the decision. Nothing is ruled: the note is the human's.
+        """
+        if not note.strip():
+            raise GovernanceError("a qualifier needs the decision it falls under")
+        pair = {evidence_a_id, evidence_b_id}
+        if any({item.evidence_a_id, item.evidence_b_id} == pair for item in self.store.contradictions(claim_id)):
+            return
+        self.store.add_contradiction(
+            Contradiction(
+                claim_id=claim_id,
+                evidence_a_id=evidence_a_id,
+                evidence_b_id=evidence_b_id,
+                description="qualifier under a recorded decision",
+                resolved=True,
+                resolution_note=note.strip(),
+                id=self.ids(),
+                created_at=self.clock.now(),
+            )
+        )
+        self.emit(
+            "contradiction_qualified",
+            claim_id=claim_id,
+            excerpt_ids=[evidence_a_id, evidence_b_id],
+            note=note.strip(),
+            lane=Lane.FLAG.value,
+        )
+
+    def add_batched_contradiction(self, claim_id: str, evidence_a_id: str, evidence_b_id: str) -> None:
+        """Store an unbriefed contradiction that rides on another pair's card.
+
+        It stays unresolved, so the claim is contested, until the researcher
+        records the decision on that card, which resolves every open pair on
+        the claim at once.
+        """
+        pair = {evidence_a_id, evidence_b_id}
+        if any({item.evidence_a_id, item.evidence_b_id} == pair for item in self.store.contradictions(claim_id)):
+            return
+        self.store.add_contradiction(
+            Contradiction(
+                claim_id=claim_id,
+                evidence_a_id=evidence_a_id,
+                evidence_b_id=evidence_b_id,
+                description="substantive conflict (batched on one card)",
+                id=self.ids(),
+                created_at=self.clock.now(),
+            )
+        )
+
     def resolve_contested_claim(self, claim_id: str, *, note: str) -> GradeResult:
-        """Log a human decision and regrade. The claim can then be High.
+        """Log a human decision, resolve the open pairs, and regrade.
+
+        The pairs are marked resolved, so the settled-contradiction policy does
+        not reopen them. Under ``[loops] decided_contradictions =
+        "keep_contested"`` (the default) the claim stays contested with the
+        decision attached and cannot be High. Under ``"clear"`` the decision
+        clears the contest and the claim can then be High.
 
         A claim whose contradictions are already resolved is left untouched.
         A second call does not insert another decision row or status change.
@@ -875,14 +1046,15 @@ class GovernanceEngine:
             return compute_grade(self.store, claim_id, config)
         for item in unresolved:
             self.store.resolve_contradiction(item.id, note)
+        keep = self.policy.loops.decided_contradictions != "clear"
         self._change(
             reason=ReasonCode.RESEARCHER_DECISION,
             made_by="human",
-            new_status="admitted",
+            new_status=KEPT_CONTESTED if keep else "admitted",
             previous_status="contested",
-            lane=Lane.PASS_AND_LOG,
+            lane=Lane.FLAG if keep else Lane.PASS_AND_LOG,
             checkpoint="evidence",
-            summary="Researcher decision recorded",
+            summary="Researcher decision recorded; claim kept contested" if keep else "Researcher decision recorded",
             claim_id=claim_id,
             note=note,
             reversal=True,

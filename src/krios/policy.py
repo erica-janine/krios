@@ -93,6 +93,8 @@ _SECTION_KEYS: dict[str, set[str]] = {
         "follow_up_envelope",
         "follow_up_envelope_rounds",
         "follow_up_envelope_budget_usd",
+        "settled_contradictions",
+        "decided_contradictions",
     },
     "critic": {"provisional", "model_family", "generator_model_family"},
     "retrieval": {
@@ -255,6 +257,17 @@ class LoopPolicy:
     follow_up_envelope: bool = False
     follow_up_envelope_rounds: int = 0
     follow_up_envelope_budget_usd: float = 0.0
+    # What a new contradiction does on a claim that already has a recorded
+    # human decision. "qualify" attaches a non-material pair as a qualifier
+    # under that decision and batches materially new pairs into one card per
+    # claim. "card" keeps the old behavior: one blocking card per new pair.
+    settled_contradictions: str = "qualify"
+    # What a recorded human decision on a genuine_contradiction card does to
+    # the claim. "keep_contested" (the default) resolves the pair, so it is not
+    # reopened, and keeps the claim contested with the decision attached, so it
+    # cannot be High. "clear" is the pre-1.2 behavior: the decision clears the
+    # contest and the claim is regraded as if it had never been contested.
+    decided_contradictions: str = "keep_contested"
 
 
 @dataclass(frozen=True)
@@ -599,6 +612,10 @@ def _loops(block: dict[str, Any]) -> LoopPolicy:
         follow_up_envelope=_optional_bool(block, "follow_up_envelope", default=False),
         follow_up_envelope_rounds=0 if rounds is None else rounds,
         follow_up_envelope_budget_usd=0.0 if budget is None else budget,
+        settled_contradictions=_optional_choice(block, "settled_contradictions", {"qualify", "card"}, "qualify"),
+        decided_contradictions=_optional_choice(
+            block, "decided_contradictions", {"keep_contested", "clear"}, "keep_contested"
+        ),
     )
 
 

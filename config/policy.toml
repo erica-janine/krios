@@ -111,6 +111,21 @@ max_draft_revisions = 2
 follow_up_envelope = false
 follow_up_envelope_rounds = 0
 follow_up_envelope_budget_usd = 0.0
+# A new contradiction on a claim that already has a recorded human decision.
+# "qualify": a pair that is not materially new is attached as a qualifier under
+# that decision (logged, shown in the report, no Critic brief, no card).
+# Materially new pairs are batched into one blocking card per claim. A pair is
+# materially new when its contradicting source outranks every contradicting
+# source the decision covered, or when the claim's unsettled contradicting
+# T1/T2 independence groups reach min_independent_sources.
+# "card": the earlier behavior, one blocking card per new pair.
+settled_contradictions = "qualify"
+# What recording a decision on a genuine_contradiction card does to the claim.
+# "keep_contested": the pair is resolved (not reopened) and the claim stays
+# contested with the decision attached, so it cannot be High.
+# "clear": the earlier behavior, the decision clears the contest and the claim
+# is regraded without it.
+decided_contradictions = "keep_contested"
 
 [critic]
 # Family check. These names must match [models]. The Critic's family has to
