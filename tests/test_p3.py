@@ -374,10 +374,45 @@ def test_substantive_conflict_blocks_high_until_a_human_decision(tmp_path: Path)
     assert "does not decide" in str(card.brief["disclaimer"])
     assert "brief_ruling_discarded" in _events(session)
     session.decide(card.id, "record_decision", "The two results describe different periods")
+    # The decision keeps the claim contested: no further hold, no follow-up
+    # round (it already has three sources), and never High.
+    assert session.phase is Phase.READY_FOR_SYNTHESIS
+    stored = session.engine.store.claims()[0]
+    assert stored.grade == "Medium"
+    assert stored.contested is True
+    assert session.carries_finding is False
+    assert session.follow_up_rounds.get(stored.id, 0) == 0
+    assert session.engine.store.decisions()[-1].made_by == "human"
+
+
+def test_decided_contradiction_clear_policy_restores_high(tmp_path: Path) -> None:
+    """``[loops] decided_contradictions = "clear"`` keeps the pre-1.2 behavior."""
+    rows = [_row(f"s{index}", QUERY, EXCERPT) for index in range(1, 4)]
+    rows.append(_row("s4", QUERY, CONTRA))
+    tasks: dict[str, object] = {
+        "plan:depth=1:parent=root": {"plans": [_plan()]},
+        "critic:plan": _score(),
+        "critic:brief": {
+            "competing_claims": ["The synthetic result held.", "The synthetic result did not hold."],
+            "likely_reasons": ["The studies use different periods."],
+            "settling_evidence": "A later synthetic study that uses one shared period would settle it.",
+            "excerpt_ids": ["brief-left", "brief-right"],
+        },
+        **{f"critic:tier:{sid}": _keep() for sid in ("s1", "s2", "s3", "s4")},
+    }
+    sources = {f"s{index}": _extract() for index in range(1, 4)}
+    sources["s4"] = _extract(excerpt=CONTRA, stance="contradicts")
+    base = load_policy()
+    policy = replace(base, loops=replace(base.loops, decided_contradictions="clear"))
+    session, _adapters, _client = _pack(tmp_path, tasks, sources, rows, policy=policy)
+    session.start(QUESTION)
+    session.approve("Scope is right")
+    card = _open(session, "genuine_contradiction")
+    session.decide(card.id, "record_decision", "The two results describe different periods")
     assert session.phase is Phase.READY_FOR_SYNTHESIS
     assert session.engine.store.claims()[0].grade == "High"
+    assert session.engine.store.claims()[0].contested is False
     assert session.carries_finding is True
-    assert session.engine.store.decisions()[-1].made_by == "human"
 
 
 def test_mechanical_conflict_does_not_call_the_critic(tmp_path: Path) -> None:

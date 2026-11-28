@@ -50,6 +50,8 @@ class Source:
     metadata allows. ``status`` is admitted, corroborative, pending, or excluded.
     ``contribution`` is primary, secondary, or forecast. ``cutoff_waived`` is set
     only by a human decision that restores a below-cutoff source.
+    ``tier_earned`` is the best tier an evidence-backed agent proposal has
+    earned for this source so far. It is None until the first proposal.
     """
 
     url: str
@@ -78,6 +80,7 @@ class Source:
     cutoff_waived: bool = False
     fast_moving: bool = False
     citekey: str | None = None
+    tier_earned: str | None = None
 
 
 @dataclass
@@ -184,7 +187,7 @@ CREATE TABLE IF NOT EXISTS sources (
     doi TEXT, work_id TEXT, author TEXT, licensed INTEGER NOT NULL,
     contribution TEXT NOT NULL, published_doi TEXT,     doi_resolves INTEGER,
     cutoff_waived INTEGER NOT NULL, fast_moving INTEGER NOT NULL,
-    citekey TEXT
+    citekey TEXT, tier_earned TEXT
 );
 CREATE TABLE IF NOT EXISTS claims (
     id TEXT PRIMARY KEY, text TEXT NOT NULL, is_key INTEGER NOT NULL,
@@ -285,6 +288,9 @@ class EvidenceStore:
         columns = {row[1] for row in self.conn.execute("PRAGMA table_info(sources)")}
         if "citekey" not in columns:
             self.conn.execute("ALTER TABLE sources ADD COLUMN citekey TEXT")
+            self.conn.commit()
+        if "tier_earned" not in columns:
+            self.conn.execute("ALTER TABLE sources ADD COLUMN tier_earned TEXT")
             self.conn.commit()
 
     def close(self) -> None:

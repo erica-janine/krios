@@ -753,9 +753,15 @@ def test_g19_substantive_conflict_one_brief_never_rules_or_grades_high(tmp_path:
     assert again.brief == result.brief
 
     final = engine.resolve_contested_claim(claim.id, note="Synthetic reading: the measures differ")
-    assert final.grade is Grade.HIGH
-    assert final.contested is False
-    assert final.carries_finding is True
+    # The decision settles the pair but the claim stays contested, so it is
+    # still not High (``decided_contradictions = "keep_contested"``).
+    assert final.grade is Grade.MEDIUM
+    assert final.contested is True
+    assert final.decision_recorded is True
+    assert final.carries_finding is False
+    assert final.unresolved_contradictions == 0
+    assert "contested, decision recorded" in final.reasons
+    assert engine.store.contradictions(claim.id, unresolved_only=True) == []
     decision = [
         change
         for change in engine.store.status_changes(claim_id=claim.id)

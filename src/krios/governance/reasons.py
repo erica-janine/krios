@@ -2,8 +2,10 @@
 
 Module 5 consolidated twelve codes into eight. Module 6 adds SUSPECT_CONTENT.
 NO_TEXT marks a source that has no extractable text after an abstract fetch.
-The ten codes below are the closed set. Retired names still canonicalize so
-an old label cannot enter the store under an eleventh code.
+NO_STANCE discloses an admitted source that was read but is neutral on every
+plan claim; it stays admitted and is not an exclusion.
+The eleven codes below are the closed set. Retired names still canonicalize so
+an old label cannot enter the store under a twelfth code.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ from enum import Enum
 
 
 class ReasonCode(str, Enum):
-    """The closed set: the Module 6 nine, plus NO_TEXT."""
+    """The closed set: the Module 6 nine, plus NO_TEXT and NO_STANCE."""
 
     RETRACTED = "RETRACTED"
     UNVERIFIABLE = "UNVERIFIABLE"
@@ -20,6 +22,7 @@ class ReasonCode(str, Enum):
     BELOW_CUTOFF = "BELOW_CUTOFF"
     OFF_TOPIC = "OFF_TOPIC"
     NO_TEXT = "NO_TEXT"
+    NO_STANCE = "NO_STANCE"
     NOT_PUBLIC = "NOT_PUBLIC"
     TIER3_ONLY = "TIER3_ONLY"
     RESEARCHER_DECISION = "RESEARCHER_DECISION"

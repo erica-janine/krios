@@ -29,67 +29,52 @@ HTML_FILENAME = "report.html"
 
 _CSS = """
 :root {
-  --teal: #2f6f62;
-  --teal-dark: #1e4a42;
-  --teal-mid: #3d8b7a;
-  --teal-soft: #e7f3ef;
-  --bg: #f6f4ef;
-  --card: #ffffff;
-  --text: #1c2422;
-  --muted: #5a6a66;
-  --line: #d7dfdb;
-  --high: #1b6b45;
-  --high-bg: #e3f6eb;
-  --medium: #1b4f8a;
-  --medium-bg: #e4eef8;
-  --low: #8a4b10;
-  --low-bg: #fdecd8;
-  --flag: #8b3a2c;
-  --flag-bg: #fde7e2;
-  --ok: #2f6f62;
-  --ok-bg: #e7f3ef;
-  --t1: #1b4f8a;
-  --t1-bg: #e4eef8;
-  --t2: #2f6f62;
-  --t2-bg: #e7f3ef;
-  --t3: #6d5720;
-  --t3-bg: #f5edd8;
-  --shadow: 0 1px 2px rgba(30,74,66,.06), 0 8px 24px rgba(30,74,66,.06);
+  color-scheme: dark;
+  --teal: #6fc4b3;
+  --teal-dark: #9ad9cc;
+  --teal-mid: #5fb3a3;
+  --teal-soft: #1a2c28;
+  --bg: #101716;
+  --card: #18211f;
+  --text: #e8eeeb;
+  --muted: #9aa8a4;
+  --line: #2c3b37;
+  --high: #7fd0a6;
+  --high-bg: #163427;
+  --medium: #8bb4e8;
+  --medium-bg: #1a2838;
+  --low: #f0b27a;
+  --low-bg: #3a2a16;
+  --flag: #f0a090;
+  --flag-bg: #3a1f1a;
+  --ok: #6fc4b3;
+  --ok-bg: #1a2c28;
+  --t1: #8bb4e8;
+  --t1-bg: #1a2838;
+  --t2: #6fc4b3;
+  --t2-bg: #1a2c28;
+  --t3: #e0c888;
+  --t3-bg: #2f2918;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
   --radius: 14px;
   --sidebar: 250px;
   --sans: "Segoe UI", system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --teal: #6fc4b3;
-    --teal-dark: #9ad9cc;
-    --teal-mid: #5fb3a3;
-    --teal-soft: #1a2c28;
-    --bg: #101716;
-    --card: #18211f;
-    --text: #e8eeeb;
-    --muted: #9aa8a4;
-    --line: #2c3b37;
-    --high: #7fd0a6;
-    --high-bg: #163427;
-    --medium: #8bb4e8;
-    --medium-bg: #1a2838;
-    --low: #f0b27a;
-    --low-bg: #3a2a16;
-    --flag: #f0a090;
-    --flag-bg: #3a1f1a;
-    --ok: #6fc4b3;
-    --ok-bg: #1a2c28;
-    --t1: #8bb4e8;
-    --t1-bg: #1a2838;
-    --t2: #6fc4b3;
-    --t2-bg: #1a2c28;
-    --t3: #e0c888;
-    --t3-bg: #2f2918;
-    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+@@LIGHT@@
 }
+/* Brand images are display:block; hide the light variant by default. */
+:root .brand-light { display: none; }
+:root[data-theme="light"] .brand-light { display: block; }
+:root[data-theme="light"] .brand-dark { display: none; }
+.theme-toggle {
+  display: inline-block; margin: 0 0 .8rem; padding: .3rem .7rem; cursor: pointer;
+  background: var(--card); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; font: inherit; font-size: .85rem;
+}
+.theme-toggle:hover, .theme-toggle:focus { background: var(--teal-soft); }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body {
@@ -296,7 +281,11 @@ footer.site {
   .shuriken-badge { width: 56px; }
 }
 @media print {
+  :root[data-theme] {
+@@LIGHT@@
+  }
   body { background: #fff; color: #111; font-size: 11pt; }
+  a { color: #1e4a42; }
   .toc, .toc-toggle, .toolbar, .skip, details.block > summary { display: none !important; }
   .page { display: block; max-width: none; }
   .main { padding: 0; }
@@ -305,14 +294,56 @@ footer.site {
   details.block > *:not(summary) { display: block !important; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .8em; color: #444; font-weight: 400; }
   .krios-banner { width: 100%; max-width: 800px; }
-  .toc-brand { display: none !important; }
+  .toc-brand, .theme-toggle { display: none !important; }
+  .brand-dark { display: none !important; }
+  .brand-light { display: block !important; }
   .badge, .chip { border: 1px solid #333; }
   h2 { break-after: avoid; }
 }
 """
 
+_LIGHT_VARS = """
+  --teal: #2f6f62;
+  --teal-dark: #1e4a42;
+  --teal-mid: #3d8b7a;
+  --teal-soft: #e7f3ef;
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --text: #1c2422;
+  --muted: #5a6a66;
+  --line: #d7dfdb;
+  --high: #1b6b45;
+  --high-bg: #e3f6eb;
+  --medium: #1b4f8a;
+  --medium-bg: #e4eef8;
+  --low: #8a4b10;
+  --low-bg: #fdecd8;
+  --flag: #8b3a2c;
+  --flag-bg: #fde7e2;
+  --ok: #2f6f62;
+  --ok-bg: #e7f3ef;
+  --t1: #1b4f8a;
+  --t1-bg: #e4eef8;
+  --t2: #2f6f62;
+  --t2-bg: #e7f3ef;
+  --t3: #6d5720;
+  --t3-bg: #f5edd8;
+  --shadow: 0 1px 2px rgba(30,74,66,.06), 0 8px 24px rgba(30,74,66,.06);
+"""
+_CSS = _CSS.replace("@@LIGHT@@", _LIGHT_VARS.strip("\n"))
+
 _JS = """
 (function () {
+  var root = document.documentElement;
+  var themeBtn = document.querySelector(".theme-toggle");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      var light = root.getAttribute("data-theme") !== "light";
+      root.setAttribute("data-theme", light ? "light" : "dark");
+      themeBtn.setAttribute("aria-pressed", light ? "true" : "false");
+      themeBtn.textContent = light ? "Switch to dark" : "Switch to light";
+    });
+  }
   var toc = document.querySelector(".toc");
   var toggle = document.querySelector(".toc-toggle");
   if (toggle && toc) {
@@ -420,7 +451,7 @@ def render_html(
         description = description[:177].rstrip() + "..."
     parts = [
         "<!DOCTYPE html>",
-        '<html lang="en">',
+        '<html lang="en" data-theme="dark">',
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -501,16 +532,15 @@ def _brand_picture(
     css_class: str,
     width: int,
 ) -> str:
-    """Light/dark <picture> using the same assets as the README, or empty."""
+    """Dark (default) and light brand images, same assets as the README, or empty."""
     uris = _brand_data_uris()
     if light not in uris or dark not in uris:
         return ""
     return (
-        "<picture>"
-        f'<source media="(prefers-color-scheme: light)" srcset="{uris[light]}">'
-        f'<img class="{_esc(css_class)}" src="{uris[dark]}" width="{width}" '
+        f'<img class="{_esc(css_class)} brand-dark" src="{uris[dark]}" width="{width}" '
         f'alt="{_esc(alt)}">'
-        "</picture>"
+        f'<img class="{_esc(css_class)} brand-light" src="{uris[light]}" width="{width}" '
+        f'alt="{_esc(alt)}">'
     )
 
 
@@ -545,6 +575,7 @@ def _toc() -> str:
     return (
         '<nav class="toc" aria-label="Table of contents">'
         f"{brand}"
+        '<button type="button" class="theme-toggle" aria-pressed="false">Switch to light</button>'
         "<h2>Contents</h2>"
         '<button type="button" class="toc-toggle" aria-expanded="false">Show</button>'
         f"<ol>{links}</ol></nav>"
@@ -859,7 +890,7 @@ def _claim_cards(claims: tuple[ClaimView, ...]) -> str:
     cards: list[str] = []
     for claim in claims:
         first = claim.sentences[0]
-        chips = _chips_for(first.grade, first.flagged, first.contested)
+        chips = _chips_for(first.grade, first.flagged, first.contested, first.decision_recorded)
         sentences = []
         for index, sentence in enumerate(claim.sentences, start=1):
             citations = "".join(_citation_html(item) for item in sentence.citations)
@@ -979,12 +1010,13 @@ def _excluded_row(item: ExcludedView) -> str:
         link_cell = f'<a href="{_esc(biblio.work_url or biblio.doi_url)}">Open</a>'
     else:
         link_cell = ""
+    note_cell = f'<br><small class="reason-note">{_esc(item.note)}</small>' if item.note else ""
     return (
         f'<tr data-status="{_esc(item.status)}" data-reason="{_esc(item.reason_code)}" '
         f'data-tier="{_esc(biblio.tier)}">'
         f'<td data-sort="{_esc(title)}">{title_cell}</td>'
         f'<td data-sort="{_esc(item.status)}">{_esc(item.status)}</td>'
-        f'<td data-sort="{_esc(item.reason_code)}">{_esc(item.reason_code)}</td>'
+        f'<td data-sort="{_esc(item.reason_code)}">{_esc(item.reason_code)}{note_cell}</td>'
         f'<td data-sort="{_esc(biblio.tier)}">{_esc(biblio.tier)}</td>'
         f"<td>{doi_cell}</td><td>{link_cell}</td></tr>"
     )
@@ -1012,13 +1044,15 @@ def _grade_chip(label: str, grade: str, flagged: bool) -> str:
     return f'<span class="chip {kind}">{_esc(text)}</span>'
 
 
-def _chips_for(grade: str, flagged: bool, contested: bool) -> str:
+def _chips_for(grade: str, flagged: bool, contested: bool, decision_recorded: bool = False) -> str:
     parts = [f'<span class="chip {_grade_class(grade)}">Grade: {_esc(grade)}</span>']
     if flagged:
         parts.append('<span class="chip chip-flag">Flagged</span>')
     else:
         parts.append('<span class="chip chip-ok">Not flagged</span>')
-    if contested:
+    if contested and decision_recorded:
+        parts.append('<span class="chip chip-flag">Contested · decision recorded</span>')
+    elif contested:
         parts.append('<span class="chip chip-flag">Contested</span>')
     else:
         parts.append('<span class="chip chip-ok">Not contested</span>')
@@ -1040,6 +1074,8 @@ def _grade_class(grade: str) -> str:
 
 
 def _badge_text(view: ReportView) -> str:
+    if view.human_edited:
+        return "Human-edited, released with flags"
     if view.release_flagged:
         return "Released with flags"
     if view.official_finding_count:

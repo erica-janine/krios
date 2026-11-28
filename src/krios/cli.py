@@ -31,7 +31,7 @@ from krios.http import HttpError
 from krios.policy import Policy, load_policy
 from krios.providers.factory import build_llm, llm_mode
 from krios.providers.mock import MockLLM
-from krios.run_log import prune_run_logs, render_calls
+from krios.run_log import prune_run_logs, render_calls, render_mismatches
 from krios.shuriken.agents.schemas import SynthesisDraft
 from krios.shuriken.controller import open_session, replay_run
 from krios.shuriken.decisions import RunView
@@ -116,8 +116,30 @@ def main(argv: list[str] | None = None) -> int:
             "The default is replan when the scope changes."
         ),
     )
+    decide.add_argument(
+        "--draft-file",
+        type=Path,
+        default=None,
+        help=(
+            "With --choice human_edit on a draft_review_failed card: a JSON file with the "
+            "replacement draft, in the same schema as `krios draft` prints. It must pass "
+            "the same code checks as a model draft."
+        ),
+    )
+    decide.add_argument(
+        "--draft-text",
+        default=None,
+        help="With --choice human_edit: the replacement draft as JSON text instead of a file.",
+    )
     _add_call_log(decide)
     _add_mailto(decide)
+
+    draft = sub.add_parser(
+        "draft",
+        help="Print the held draft (draft_candidate) as JSON, to edit for human_edit",
+    )
+    draft.add_argument("--run-dir", required=True, type=Path)
+    draft.add_argument("--out", type=Path, default=None, help="Write the JSON to this file instead of stdout")
 
     resume = sub.add_parser(
         "resume",
@@ -143,6 +165,14 @@ def main(argv: list[str] | None = None) -> int:
     calls.add_argument("--run-dir", required=True, type=Path)
     calls.add_argument("--agent", help="Show only this role: researcher, extractor_evaluator, critic, or synthesizer")
     calls.add_argument("--full", action="store_true", help="Print the redacted prompt and response when they were recorded")
+    calls.add_argument(
+        "--mismatches",
+        action="store_true",
+        help=(
+            "List claim_mismatch rejections. With a full call log, show the echoed and expected "
+            "claim text, where they split, and the matching call detail files"
+        ),
+    )
 
     status = sub.add_parser("status", help="Show the phase, plan, cards, and grades")
     status.add_argument("--run-dir", required=True, type=Path)
@@ -179,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
             return _reextract(args)
         if args.command == "stop":
             return _stop(args)
+        if args.command == "draft":
+            return _draft(args)
         if args.command == "status":
             print(render_status(args.run_dir))
             return 0
@@ -353,10 +385,18 @@ def _reextract(args: argparse.Namespace) -> int:
 
 def _decide(args: argparse.Namespace) -> int:
     session = _resume(args.run_dir, call_log=args.call_log, mailto=args.openalex_mailto)
+    draft_payload: str | None = None
+    if args.draft_file is not None and args.draft_text is not None:
+        raise GovernanceError("Use --draft-file or --draft-text, not both")
+    if args.draft_file is not None:
+        draft_payload = args.draft_file.read_text(encoding="utf-8")
+    elif args.draft_text is not None:
+        draft_payload = args.draft_text
     view = session.decide(
         args.card,
         args.choice,
         args.reason,
+        draft=draft_payload,
         scope=args.scope,
         tier=args.tier,
         allow_follow_ups=args.allow_follow_ups,
@@ -364,6 +404,21 @@ def _decide(args: argparse.Namespace) -> int:
         edit_mode=args.edit_mode,
     )
     print(render_view(view))
+    return 0
+
+
+def _draft(args: argparse.Namespace) -> int:
+    """Print the held draft as JSON. This does not call a model or advance the run."""
+    state = _read_state(args.run_dir)
+    candidate = state.get("draft_candidate")
+    if not isinstance(candidate, dict):
+        raise GovernanceError("This run has no held draft to edit.")
+    text = json.dumps(candidate, indent=2, ensure_ascii=False) + "\n"
+    if args.out is not None:
+        args.out.write_text(text, encoding="utf-8")
+        print(f"Wrote the held draft to {args.out}")
+    else:
+        print(text, end="")
     return 0
 
 
@@ -377,6 +432,9 @@ def _stop(args: argparse.Namespace) -> int:
 def _calls(args: argparse.Namespace) -> int:
     """Print the per-call log. Reading it does not advance the run."""
     _read_state(args.run_dir)
+    if args.mismatches:
+        print(render_mismatches(args.run_dir))
+        return 0
     print(render_calls(args.run_dir, agent=args.agent, full=args.full))
     return 0
 
@@ -539,6 +597,7 @@ def _report(args: argparse.Namespace) -> int:
             critic_reasons=reasons,
             skipped_queries=_skipped_queries(state.get("skipped_queries")),
             governance_notes=_governance_notes(state),
+            human_edited=bool(state.get("human_edited", False)),
         )
         text = render_markdown(view)
         page = ""

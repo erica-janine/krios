@@ -8,9 +8,10 @@ Guardrails, all of them code:
 
 - **Rounds.** At most N auto-approved revisions, and N cannot exceed
   ``max_follow_up_rounds``.
-- **Spend.** Estimated model spend from the first follow-up round onward
-  stays under the budget named at the grant. Spend before that round, including
-  the original plan's extraction, does not count.
+- **Spend.** Estimated model spend inside follow-up rounds stays under the
+  budget named at the grant. Spend before the first round (the original
+  plan's extraction) and after the rounds (synthesis, draft review) does not
+  count. The budget meter enforces the cap inside a round, at each call.
 - **Scope.** The revised scope is the approved scope, or a narrowing of it.
   A narrowing keeps the approved wording and adds only years, constraint
   words, or words already in the original question. Any other wording is
@@ -303,18 +304,39 @@ def report_governance_notes(
     return tuple(notes)
 
 
+def envelope_spend(envelope: dict[str, object], *, cost_usd: float) -> float:
+    """Model spend charged to the envelope: follow-up rounds only.
+
+    ``follow_up_spent_usd`` accumulates spend inside follow-up rounds, plus
+    any round still open (``follow_up_window_start_usd``). Synthesis, draft
+    review, and other work after the rounds are not envelope spend. A run
+    saved before this field existed falls back to the old reading, spend
+    since the first follow-up began, which overstates it.
+    """
+    spent_raw = envelope.get("follow_up_spent_usd")
+    if spent_raw is None:
+        baseline = envelope.get("follow_up_cost_usd")
+        return 0.0 if baseline is None else max(0.0, cost_usd - float(baseline))  # type: ignore[arg-type]
+    spent = float(spent_raw)  # type: ignore[arg-type]
+    window = envelope.get("follow_up_window_start_usd")
+    if window is not None:
+        spent += max(0.0, cost_usd - float(window))  # type: ignore[arg-type]
+    return spent
+
+
 def envelope_status_lines(envelope: object, *, cost_usd: float) -> list[str]:
     """Status lines for one run. An absent envelope is reported as off."""
     if not isinstance(envelope, dict):
         return ["envelope: off"]
-    baseline = envelope.get("follow_up_cost_usd")
-    spent = 0.0 if baseline is None else max(0.0, cost_usd - float(baseline))
+    spent = envelope_spend(envelope, cost_usd=cost_usd)
     adapters = envelope.get("adapters", [])
     adapter_text = ", ".join(str(item) for item in adapters) if isinstance(adapters, list) else ""
     lines = [
         "envelope: active",
         f"envelope_hash: {envelope.get('content_hash', '')}",
-        f"envelope_rounds: {int(envelope.get('rounds_used', 0))}/{int(envelope.get('rounds', 0))}",
+        f"envelope_rounds: {int(envelope.get('rounds_used', 0))}/{int(envelope.get('rounds', 0))} "
+        "(plan revisions approved under the envelope)",
+        _follow_up_rounds_line(envelope),
         f"envelope_spend_usd: {spent:.4f}/{float(envelope.get('budget_usd', 0.0)):.4f}",
         f"envelope_scope: {envelope.get('scope', '')}",
         f"envelope_adapters: {adapter_text}",
@@ -333,6 +355,19 @@ def envelope_status_lines(envelope: object, *, cost_usd: float) -> list[str]:
             f"{item.get('reason', '')} approver={item.get('approver', '')}"
         )
     return lines
+
+
+def _follow_up_rounds_line(envelope: dict[str, object]) -> str:
+    """Follow-up rounds that searched under the envelope, revised or not.
+
+    ``rounds_used`` counts only plan revisions that code approved under the
+    grant, so a run whose follow-ups stayed on the approved plan read
+    ``0/2`` after two rounds. This line shows the rounds that actually ran.
+    """
+    run = envelope.get("follow_up_rounds_run")
+    if run is None:
+        return "envelope_follow_up_rounds_run: not recorded (run saved before this counter)"
+    return f"envelope_follow_up_rounds_run: {int(run)}"  # type: ignore[arg-type]
 
 
 def _tokens(text: str) -> list[str]:

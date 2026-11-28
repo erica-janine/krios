@@ -111,6 +111,19 @@ reaches T1); Shuriken's Extractor-Evaluator proposes the final tier with a ratio
 metadata cannot decide; Shuriken's Critic challenges every load-bearing tier; code accepts
 only a tier at or below the ceiling.
 
+The Extractor-Evaluator proposes a tier once per claim it reads a source
+against. Code keeps the **best tier any excerpt has earned** (`tier_earned`),
+capped by the ceiling: the first proposal replaces the metadata starting
+tier, and a lower proposal later is logged as `tier_kept_best` and not
+applied. A source's tier describes the source, not how relevant it is to one
+claim; relevance is the excerpt's stance. Before this rule the last proposal
+won, so a study that earned T2 on the direct claim fell to T3 when it was also
+read against a side claim (seen in a golden-set run). A per-claim tier was considered and
+not chosen: it needs a tier on every evidence row and a grader change, and
+the stance already carries per-claim relevance. The Critic's tier challenge
+is still a deliberate re-rating: it replaces the tier and resets
+`tier_earned`. A human tier decision also resets it.
+
 **Claim confidence grades**
 
 | Grade | Rule | Use |
@@ -127,19 +140,21 @@ or excerpt ID, and time. Changes are reversible by a human `Decision` or automat
 when new evidence clears the condition. The final output lists sources considered
 and excluded or de-prioritized, with reasons.
 
-Module 6 is the authority for the reason-code list. The closed set has ten
-codes: the Module 5 eight, plus `SUSPECT_CONTENT` and `NO_TEXT`. Four earlier
-labels still canonicalize so they cannot enter the store as an eleventh code:
+Module 6 is the authority for the reason-code list. The closed set has eleven
+codes: the Module 5 eight, plus `SUSPECT_CONTENT`, `NO_TEXT`, and `NO_STANCE`.
+Four earlier labels still canonicalize so they cannot enter the store as a
+twelfth code:
 `SUPERSEDED` → `DUPLICATE`, `VENUE_CHECK` → `BELOW_CUTOFF`, and
 `LOCATOR_MISMATCH` and `STALE` → `UNVERIFIABLE`.
 
 | Reason code | Trigger | Result |
 |---|---|---|
 | `RETRACTED` | Retraction flag | Excluded, before tiering |
-| `UNVERIFIABLE` | Not attributable, dated, or resolvable; excerpt not at its locator; or, once a currency window is set, a fast-moving source past that window. A DOI that does not resolve is still verifiable when the record has an arXiv id, an ACL Anthology id, or an OpenAlex id | Pending; not cited. Code auto-reverses when the condition clears, including after a title-and-year lookup fills the gap |
+| `UNVERIFIABLE` | Not attributable, dated, or resolvable; excerpt not at its locator; or, once a currency window is set, a fast-moving source past that window. Before synthesis, also an admitted source with no committed excerpt on the plan's claims (note `no_committed_excerpt`), or one a follow-up round admitted but did not read because the envelope spend cap was reached (`not_extracted_envelope_budget`). A DOI that does not resolve is still verifiable when the record has an arXiv id, an ACL Anthology id, or an OpenAlex id | Pending; not cited. Code auto-reverses when the condition clears, including after a title-and-year lookup fills the gap |
 | `DUPLICATE` | Same DOI or work id, same independence group, or an earlier version of a work already held | Merged; counted once. The published version is the one that counts |
 | `BELOW_CUTOFF` | Credibility < 0.6, including a failed venue check | Demoted to corroborative |
-| `OFF_TOPIC` | Judged irrelevant, with excerpt ids. Before synthesis, code also applies it to an admitted source whose every committed excerpt on the plan's claims is neutral | Excluded from that claim. A source with no extractable text is `NO_TEXT`, not `OFF_TOPIC` |
+| `OFF_TOPIC` | Judged irrelevant: the deterministic prefilter, or excerpt ids | Excluded from that claim. A source with no extractable text is `NO_TEXT`, not `OFF_TOPIC`. A neutral-only source is `NO_STANCE`, not `OFF_TOPIC` |
+| `NO_STANCE` | Before synthesis, an admitted source whose every committed excerpt on the plan's claims is neutral (note `neutral_on_every_plan_claim`, rule id = the excerpt ids) | Stays admitted with its tier. Not cited, not excluded; listed in the report so the accounting reconciles. Its excerpts stay out of the synthesis packet |
 | `NO_TEXT` | Admitted source still has no text after an abstract fetch (OpenAlex `abstract_inverted_index`, then Crossref) | Pending, held for review. Not excluded, and not counted as off-topic |
 | `NOT_PUBLIC` | Licensed content | Excluded from public runs and the demo |
 | `TIER3_ONLY` | Claim supported only by T3 | Claim graded Low and flagged |
@@ -187,8 +202,9 @@ where a test needs one, and code still makes the decision.
   (High / Medium / Low / Low-Med), and append-only status changes
   (`made_by` is `agent`, `code`, or `human`). The sufficiency gate ignores a
   critic score. A substantive conflict gets one contradiction brief that
-  cannot rule; the claim is contested and cannot be High until a logged human
-  decision. Mechanical conflicts (duplicate, superseded version, locator
+  cannot rule; the claim is contested and cannot be High. A logged human
+  decision settles the pair and, by default, keeps the claim contested with
+  the decision attached (`[loops] decided_contradictions`). Mechanical conflicts (duplicate, superseded version, locator
   mismatch) are resolved in code.
 - **Plan search.** `krios.shuriken.plan_search` stops at depth 2, beam 2,
   9 plans, 25 calls, or 3 minutes. The score is 80% code and 20% critic.
@@ -289,8 +305,18 @@ question through the gate and leaves the written synthesis to P4.
   Proposals go through the governance engine: tier ceiling, locator check,
   `SUSPECT_CONTENT` scan, reason codes, and run-log events. Source text is
   wrapped as data. The model cannot set a grade, a route, or a credibility
-  score. The later sweep that logs a neutral-only source as `OFF_TOPIC` still
-  requires excerpt ids.
+  score. The extractor must echo the claim it was given; the comparison folds
+  case, whitespace, typographic quotes and dashes, trailing punctuation, and
+  UK/US spelling (`-ise`/`-ize`, `-yse`/`-yze`, `-our`/`-or`), and rejects
+  any other wording change as `claim_mismatch`.
+  Before drafting, code accounts for every admitted source the draft cannot
+  cite: a neutral-only source is disclosed as `NO_STANCE` (still admitted), and
+  a source with no committed excerpt (every reply rejected) is held as pending
+  `UNVERIFIABLE` with `no_committed_excerpt`. A source waiting on a provider
+  retry is left for `krios reextract`. One `synthesis_accounting` event
+  summarizes both, so a draft cannot fail `unaccounted_sources` on a source
+  no revision could cite. A source that supports or contradicts a claim still
+  has to be cited.
 
 ```bash
 pip install -e '.[dev]'
@@ -341,6 +367,22 @@ synthesis. That is P4.
   code score by `0.5 + 0.5 * covered / total` before the 80/20 mix, so a
   complete plan outranks a partial one. A partial plan can still be held for
   a person, and the card names the gap.
+- **Direct answer.** Coverage maps words; it does not check that any key
+  claim answers the question. All four golden-set v1 plans named the
+  question's words, yet three of the four plans carried only a side
+  branch. `assess_direct_answer` (in `coverage.py`) is deterministic. A key
+  claim answers directly when it covers at least 75% of the question's
+  concepts (content words; a "long form (ACRONYM)" pair is one concept that
+  either form satisfies) and is not framed as a side branch: it does not lead
+  with "Secondary", "The effect of", "The benefit of", "Biases in",
+  "Mechanism", "Moderators", "When", or similar, and its first clause does not
+  turn on "depends on", "is conditional", "is a mechanism", or "is moderated
+  by". A label such as "Direct answer:" is ignored, and qualifiers later in
+  the sentence are allowed. When no claim passes, the plan-approval card ends
+  with a `direct_answer_missing` warning and a `plan_check` event is logged.
+  It flags; it does not block, rescore, or rewrite the plan. The fourth plan
+  passes this check: its problem was the evidence type it asked for
+  (pooled meta-analyses), which this check does not judge.
 - **Scope edit.** `krios decide --choice edit --scope "..."` replans when the
   scope text changes by more than whitespace. The task key is `plan:replan`.
   Code freezes the new queries, claims, and sub-questions as the next
@@ -360,7 +402,8 @@ synthesis. That is P4.
   the current tier or the ceiling, and it cannot set a grade or a route.
   Mechanical conflicts are resolved in code. A substantive conflict gets one
   brief that lays out positions and moderators and does not rule. The claim
-  stays contested and cannot be High until a logged human decision. Draft
+  stays contested and cannot be High. A logged human decision settles the
+  pair so it is not reopened; by default the claim stays contested. Draft
   review is implemented on the Critic. P4 runs it once a draft exists.
 - **Controller.** `krios.shuriken.controller` is the state machine: Plan,
   Approve, Retrieve, Extract/Evaluate, Gate, then follow-up, a contradiction
@@ -388,9 +431,39 @@ synthesis. That is P4.
   cards, and the id counter past every id already used), and continues until
   the next blocking card. `krios decide` on a card that is already resolved
   returns a notice and writes nothing. A contradiction the researcher already
-  settled is not briefed again. A new contradicting source opens one card and
-  quotes the earlier decision. The Critic brief for that card includes both
+  settled is not briefed again. The Critic brief for a card includes both
   excerpts and the source metadata.
+
+  **Decided contradictions.** `[loops] decided_contradictions` (default
+  `keep_contested`) decides what `record_decision` on a `genuine_contradiction`
+  card does to the claim. Every open pair on the claim is marked resolved, so
+  the settled-contradiction rules below apply and the same pair never reopens
+  a card. Under `keep_contested` the claim also stays contested: a
+  claim-level `RESEARCHER_DECISION` status change from `contested` to
+  `contested` is logged, the grade stays below High (Medium with two or more
+  independent supports, otherwise Low), the reason reads
+  `contested, decision recorded`, and the report shows
+  `Contested: yes, decision recorded` with the decision. A decided contest does
+  not hold the run. When the claim already has `min_independent_sources`
+  independent supports, no follow-up round is spent on it, because only the
+  contest keeps it below High. `clear` restores the earlier behavior: the
+  decision clears the contest and the claim can then be High.
+
+  **Settled contradictions.** `[loops] settled_contradictions` (default
+  `qualify`) decides what a new contradiction does on a claim that already
+  has a recorded researcher decision. A new pair is *materially new* when
+  (a) its contradicting source outranks, by tier, every contradicting source
+  that decision covered, or (b) the claim's unsettled contradicting T1/T2
+  independence groups reach `min_independent_sources`, so the weight of
+  evidence could flip. A pair that is not materially new is attached as a
+  qualifier under the earlier decision: one resolved contradiction row per
+  contradicting source, with the decision quoted, a
+  `contradiction_qualified` event, no Critic brief, and no card. The report
+  shows the claim as contested with that decision. Materially new pairs are
+  batched into one blocking card per claim (one brief on the first pair, the
+  rest listed), and one decision resolves them all. `card` restores the
+  earlier behavior, one blocking card per new pair. One golden-set run raised three
+  rounds of cards on claims the researcher had already decided.
 
 ```bash
 krios run --question "..." --run-dir runs/example --fixtures corpus.json --scripts scripts.json
@@ -440,7 +513,7 @@ card names it.
 | Guardrail | Inside the envelope | Still waits |
 |---|---|---|
 | Rounds | Auto-approved revisions so far are below `N`, and `N` is at most `max_follow_up_rounds` (2 in the shipped file). A policy rounds value above 0 tightens this further. | The next revision. |
-| Spend | Estimated model spend since the first follow-up round is under the budget. Spend before that, including extraction of the originally approved plan, does not count. The budget cannot exceed `per_run_cost_ceiling_usd` when that ceiling is set ($5.00 shipped). | The revision, or an in-scope round that would search past the cap. |
+| Spend | Estimated model spend inside follow-up rounds is under the budget. Spend before the first round (extraction of the approved plan) and after the rounds (synthesis, draft review) does not count. The budget cannot exceed `per_run_cost_ceiling_usd` when that ceiling is set ($5.00 shipped). While a round runs, the meter refuses any model call once the round would pass what is left of the budget; the round stops there (`envelope_boundary_stop`), replies it already paid for are kept with their evidence (`budget_halt_kept_results`), sources it admitted but did not read are held as pending `UNVERIFIABLE` (`not_extracted_envelope_budget`), and the run holds on the spend card. Calls already in flight finish, so the overshoot is at most one batch of `extraction.max_concurrency` calls. | The revision, or an in-scope round that would search past the cap. |
 | Scope | The revised scope is the approved scope, or a narrowing of it. A narrowing keeps the approved wording and adds only years, a small set of constraint words, or words already in the original question. | A paraphrase, a dropped word, or any other added word. Code will not guess that two sentences are the same question. |
 | Sources | No query, and not the scope text, asks for personal, licensed, or confidential material. A closed widening list (news, blogs, Wikipedia, social media, the open web, and similar) is refused unless the original question already used those words. | Anything the out-of-scope check or that list matches. |
 | Adapters | Every query adapter is one of the adapters on the plan at the moment of the grant. | A new source adapter. |
@@ -527,11 +600,15 @@ report. It does not add a new retrieval adapter.
   the same reviews, `krios status` prints them, and `state.json` keeps
   `critic_reviews` for the report.
 - **Revision cap.** The original draft plus at most two revisions. The next
-  failure opens a `draft_review_failed` card (`edit`, `accept_flagged`,
-  `rerun`) instead of looping. `edit` ends the run without a finding.
+  failure opens a `draft_review_failed` card (`human_edit`, `accept_flagged`,
+  `rerun`, `end`) instead of looping. `human_edit` takes a replacement draft
+  from the researcher (`--draft-file` or `--draft-text`, JSON in the draft
+  schema), runs it through `assess_draft`, and releases it labeled
+  human-edited and flagged; a draft that fails leaves the card open.
   `accept_flagged` releases the last draft that passed the code checks, marks
   the Critic review as waived, and does not treat the run as carrying a
-  finding. `rerun` starts another capped cycle.
+  finding. `rerun` starts another capped cycle. `end` stops without a finding;
+  older cards call it `edit`.
 - **Report.** `krios.shuriken.report` writes Markdown in the run directory.
   The draft checks (`assess_draft`, `reconcile`) are unchanged. The reader-facing
   text is built in `report_view` from the store, and `report_html` writes HTML
@@ -566,7 +643,10 @@ report. It does not add a new retrieval adapter.
   says they were not recorded. Searches that did not run (`skipped_queries`,
   including an adapter that failed to load and a near-duplicate query) are
   limitations, not completed searches. An off-topic exclusion stays in the
-  excluded list with `OFF_TOPIC` and a DOI or URL.
+  excluded list with `OFF_TOPIC` and a DOI or URL. Each non-cited source shows
+  its reason code with the note from its latest status change, for example
+  `DUPLICATE (superseded_by_published_version:dup-a)` or
+  `NO_STANCE (neutral_on_every_plan_claim)`.
   Counts reconcile with the store. `krios report --run-dir DIR` prints the
   Markdown and rewrites `report.md`. It does not call a model. `krios report
   --run-dir DIR --html` also writes `report.html`: one file, inline CSS and

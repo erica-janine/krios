@@ -222,6 +222,69 @@ class CallLog:
         return self._seq
 
 
+def render_mismatches(run_dir: str | Path) -> str:
+    """Plain-text view of every ``claim_mismatch`` rejection in one run.
+
+    Each line names the source and claim. When the run used the full call
+    log, the event also carries the echoed and expected claim text and where
+    they split, and the matching per-call detail files are listed so the
+    prompt and response can be read with ``krios calls --full``.
+    """
+    root = Path(run_dir)
+    events_path = root / "events.jsonl"
+    if not events_path.is_file():
+        return "No run log for this run."
+    rows: list[dict[str, Any]] = []
+    for line in events_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        event = json.loads(line)
+        if event.get("event") == "extractor_output_rejected" and event.get("error") == "claim_mismatch":
+            rows.append(event)
+    if not rows:
+        return "No claim_mismatch rejections in this run."
+    details = _detail_index(root)
+    blocks: list[str] = []
+    for row in rows:
+        source_id = str(row.get("source_id"))
+        blocks.append(f"claim_mismatch source={source_id} claim={row.get('claim_id')}")
+        if "echoed_claim" in row:
+            blocks.append(f"  expected: {row.get('expected_claim')}")
+            blocks.append(f"  echoed:   {row.get('echoed_claim')}")
+            blocks.append(
+                f"  diff_at={row.get('diff_at')} expected_context={row.get('expected_context')!r} "
+                f"echoed_context={row.get('echoed_context')!r}"
+            )
+        else:
+            blocks.append("  claim text not recorded (run without --call-log full)")
+        matches = details.get(source_id, [])
+        if matches:
+            blocks.append(f"  call detail: {', '.join(matches)}")
+    blocks.append(f"total claim_mismatch: {len(rows)}")
+    return "\n".join(blocks)
+
+
+def _detail_index(root: Path) -> dict[str, list[str]]:
+    """Map Source-Id lines in full-log extractor prompts to their detail files."""
+    found: dict[str, list[str]] = {}
+    folder = root / CALL_LOG_DIR
+    if not folder.is_dir():
+        return found
+    for path in sorted(folder.glob("*.json")):
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict) or payload.get("agent") != "extractor_evaluator":
+            continue
+        prompt = str(payload.get("prompt") or "")
+        for line in prompt.splitlines():
+            if line.startswith("Source-Id: "):
+                found.setdefault(line.removeprefix("Source-Id: ").strip(), []).append(f"{CALL_LOG_DIR}/{path.name}")
+                break
+    return found
+
+
 def render_calls(run_dir: str | Path, *, agent: str | None = None, full: bool = False) -> str:
     """Plain-text view of one run's per-call log.
 

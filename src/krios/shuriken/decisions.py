@@ -22,6 +22,12 @@ REPORT_NOTE = "The report is written from committed evidence. Grades match the c
 DRAFT_HOLD_NOTE = (
     "The draft still fails review after two revisions. No finding was released."
 )
+DRAFT_HOLD_OPTIONS = (
+    "human_edit releases your replacement draft (JSON, from --draft-file or "
+    "--draft-text) after the same citation, grade, and accounting checks, labelled "
+    "human-edited and flagged. accept_flagged releases the last draft, flagged. "
+    "rerun drafts again. end stops the run with no finding."
+)
 BUDGET_NOTE = (
     "A budget or cap was reached. The run saved its state and did not write a finding."
 )

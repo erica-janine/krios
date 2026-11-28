@@ -81,7 +81,7 @@ least three independent, credible T1 or T2 sources and no unresolved
 contradiction. That default lives in [`config/policy.toml`](config/policy.toml)
 and in `SufficiencyConfig` (3 sources, credibility cutoff 0.6). Sources are
 tiered (T1/T2/T3), claims are graded (High/Medium/Low/Low-Med), and every
-demotion, exclusion, or reversal is logged with one of ten reason codes.
+demotion, exclusion, or reversal is logged with one of eleven reason codes.
 
 See [`docs/design.md`](docs/design.md) for details.
 
@@ -190,11 +190,16 @@ published release keeps those reports.
 
 **P4 synthesis and report** is implemented on the P1 governance core, the P2
 retrieval grounding, and the P3 controller. The evidence store, the
-three-source sufficiency rule, tier ceilings, claim grades, the ten reason
+three-source sufficiency rule, tier ceilings, claim grades, the eleven reason
 codes, append-only status changes, the four guardrail lanes, and deterministic
 replay are implemented and tested. Plan search is capped at depth 2, beam 2,
 9 plans, 25 calls, and 3 minutes. A substantive contradiction gets one brief
-that does not rule. Draft review is capped at two revisions, then a decision
+that does not rule. On a claim the researcher has already decided, a new
+contradiction that is not materially new is attached as a qualifier under
+that decision, and materially new ones share one card
+(`[loops] settled_contradictions`). A recorded decision settles the pair and,
+by default, keeps the claim contested with the decision shown, so it cannot
+be High (`[loops] decided_contradictions`). Draft review is capped at two revisions, then a decision
 card.
 
 P2 adds OpenAlex and Zotero adapters, DOI dedupe, chunking, a sqlite-vec
@@ -255,6 +260,18 @@ in `state.json` so a report can quote them. The currency window is still
 provisional and unset in `config/policy.toml`. So are the credibility weights
 and the scholarly-book ceiling. High counts independent sources, not source
 types; that choice is still open.
+
+## Roadmap and known limitations
+
+- **MAESTRO mapping.** Mapping KRIOS controls to the MAESTRO agentic-AI
+  threat-modeling framework is not part of the current release. It is planned
+  for a future release. The test catalog in [`docs/testing.md`](docs/testing.md)
+  tags some tests with the MAESTRO layer they most clearly belong to, as a
+  reading aid. Those tags are not a control mapping, a threat model, or a
+  claim of MAESTRO coverage.
+- **Golden set and seeded attacks.** The P5 golden set (E1 through E10) and
+  the seeded-attack cases SA-01 through SA-15 are not in this repository.
+  See [Known gaps](docs/testing.md#known-gaps--planned-tests).
 
 ## Releases
 

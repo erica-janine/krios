@@ -49,7 +49,7 @@ from krios.providers.errors import is_provider_failure
 from krios.providers.factory import llm_mode
 from krios.run_log import CallLog, RunLog, redact_text
 from krios.shuriken.agents.critic import Critic, DraftReviewVerdict
-from krios.shuriken.agents.extractor import ExtractorEvaluator
+from krios.shuriken.agents.extractor import BUDGET_HALT, ExtractionResult, ExtractorEvaluator
 from krios.shuriken.agents.researcher import Researcher, code_score_for
 from krios.shuriken.agents.schemas import (
     AdapterQuery,
@@ -67,15 +67,19 @@ from krios.shuriken.agents.synthesizer import (
 )
 from krios.shuriken.bounds import judge_budget
 from krios.shuriken.coverage import (
+    DirectAnswer,
+    assess_direct_answer,
+    direct_answer_card_sentence,
     assess_coverage,
     scopes_materially_differ,
     uncovered_card_sentence,
     uncovered_question_notes,
 )
-from krios.shuriken.budget import CALL_CEILING, STEP_CAP, BudgetExceeded, RunMeter, priced_usage
+from krios.shuriken.budget import CALL_CEILING, ENVELOPE_BUDGET, STEP_CAP, BudgetExceeded, RunMeter, priced_usage
 from krios.shuriken.decisions import (
     BUDGET_NOTE,
     DRAFT_HOLD_NOTE,
+    DRAFT_HOLD_OPTIONS,
     HANDOFF_NOTE,
     PUBLIC_SCOPE,
     REPORT_NOTE,
@@ -90,6 +94,7 @@ from krios.shuriken.envelope import (
     DETAIL_SPEND_HOLD,
     envelope_content_hash,
     envelope_phrase,
+    envelope_spend,
     envelope_status_lines,
     report_governance_notes,
     resolve_grant,
@@ -310,6 +315,7 @@ class ShurikenController:
     accepted_draft: dict[str, object] | None = None
     draft_candidate: dict[str, object] | None = None
     critic_accepted: bool = False
+    human_edited: bool = False
     # Every Critic draft review this run has recorded. Persisted. The report
     # reads this list. Independent of the per-call log mode.
     critic_reviews: list[dict[str, object]] = field(default_factory=list)
@@ -552,8 +558,15 @@ class ShurikenController:
         allow_follow_ups: int | None = None,
         follow_up_budget: float | None = None,
         edit_mode: str | None = None,
+        draft: object | None = None,
     ) -> RunView:
         """Resolve one card. The reason is required and is logged as a human decision.
+
+        ``draft`` is the replacement draft for ``human_edit`` on a
+        ``draft_review_failed`` card: a JSON object, or JSON text, in the
+        Synthesizer's draft schema. It must pass the same code checks as a
+        model draft before the card is resolved. A draft that fails leaves the
+        card open and raises with the reasons.
 
         Envelope flags are accepted only when the choice approves a plan.
         They mean the same thing as on ``approve``. ``edit_mode`` is ``text``
@@ -578,6 +591,7 @@ class ShurikenController:
             joined = ", ".join(card.options)
             raise GovernanceError(f"choice must be one of: {joined}")
         self._require_choice_args(card, choice, scope=scope, tier=tier)
+        human_draft = self._human_draft(card, choice, draft)
         resolved_edit = self._resolve_edit_mode(card, choice, edit_mode)
         action: dict[str, object] = {
             "op": "decide",
@@ -589,6 +603,8 @@ class ShurikenController:
         }
         if resolved_edit is not None:
             action["edit_mode"] = resolved_edit
+        if human_draft is not None:
+            action["draft"] = human_draft.model_dump()
         self.actions.append(action)
         card.status = "resolved"
         card.choice = choice
@@ -604,11 +620,57 @@ class ShurikenController:
                     allow_follow_ups=allow_follow_ups,
                     follow_up_budget=follow_up_budget,
                     edit_mode=resolved_edit,
+                    human_draft=human_draft,
                 )
             )
         finally:
             self._save()
         return self.view()
+
+    def _human_draft(self, card: DecisionCard, choice: str, draft: object | None) -> SynthesisDraft | None:
+        """Parse and check a hand-edited draft before any state changes.
+
+        Only ``human_edit`` on a ``draft_review_failed`` card takes a draft.
+        The draft goes through ``assess_draft``, the same citation, grade,
+        spelling, privacy, and source-accounting checks a model draft gets.
+        """
+        is_edit = card.trigger == Trigger.DRAFT_REVIEW_FAILED.value and choice == "human_edit"
+        if not is_edit:
+            if draft is not None:
+                raise GovernanceError("A replacement draft applies only to human_edit on a draft_review_failed card")
+            return None
+        if draft is None:
+            raise GovernanceError("human_edit needs a replacement draft (--draft-file or --draft-text)")
+        payload = draft
+        if isinstance(draft, str):
+            try:
+                payload = json.loads(draft)
+            except json.JSONDecodeError as exc:
+                raise GovernanceError("The replacement draft is not valid JSON") from exc
+        if not isinstance(payload, dict):
+            raise GovernanceError("The replacement draft must be a JSON object")
+        payload = dict(payload)
+        payload["draft_id"] = f"human-edit-{card.id}"
+        try:
+            parsed = SynthesisDraft.model_validate(payload)
+        except Exception as exc:  # pydantic ValidationError
+            raise GovernanceError(f"The replacement draft does not match the draft schema: {exc}") from exc
+        if self.plan is None:
+            raise GovernanceError("human_edit needs a plan")
+        claim_ids = [str(item) for item in self.plan["claim_ids"]]
+        assessment = assess_draft(self.engine, parsed, claim_ids)
+        if not assessment.accepted:
+            reasons = ", ".join(dict.fromkeys(assessment.reasons))
+            self.engine.emit(
+                "human_draft_rejected",
+                actor="code",
+                card_id=card.id,
+                reasons=list(assessment.reasons),
+                lane=Lane.HOLD_FOR_REVIEW.value,
+                checkpoint="output",
+            )
+            raise GovernanceError(f"The replacement draft failed code checks: {reasons}. The card is still open.")
+        return parsed
 
     def _guarded(self, body: Callable[[], None]) -> None:
         """Run controller work under the wall clock. A budget halt pauses, not crashes."""
@@ -758,6 +820,7 @@ class ShurikenController:
             "plan_hash": plan_hash,
             "content_hash": content_hash,
             "rounds_used": 0,
+            "follow_up_rounds_run": 0,
             "follow_up_cost_usd": None,
             "auto_approvals": [],
         }
@@ -802,7 +865,9 @@ class ShurikenController:
             self.carries_finding = False
             return
         grades = self._grade_all()
-        if any(item.contested for item in grades):
+        # A claim kept contested by a recorded decision is not waiting on a
+        # card. Only a contest that no human has decided holds the run.
+        if any(item.contested and not item.decision_recorded for item in grades):
             self.phase = Phase.HOLD
             self.carries_finding = False
             return
@@ -810,7 +875,7 @@ class ShurikenController:
             self._mark_ready(grades)
             return
         for grade in grades:
-            if grade.sufficient:
+            if grade.sufficient or self._settled_by_decision(grade):
                 continue
             cap = self.policy.loops.max_follow_up_rounds
             if self.follow_up_rounds.get(grade.claim_id, 0) < cap:
@@ -820,6 +885,17 @@ class ShurikenController:
             self._mark_insufficient(grade)
             return
         self._mark_ready(grades)
+
+    def _settled_by_decision(self, grade: GradeResult) -> bool:
+        """A decided, still-contested claim that more searching cannot lift.
+
+        It already has the independent sources the gate needs. Only the
+        contest keeps it below High, and that is the researcher's recorded
+        call, so a follow-up round would spend money without changing it.
+        """
+        return grade.decision_recorded and (
+            grade.independent_sources >= self.policy.sufficiency.min_independent_sources
+        )
 
     def _follow_up(self, claim_id: str) -> bool:
         """Return True when the gate should run again. False when the run paused."""
@@ -835,6 +911,36 @@ class ShurikenController:
         draft = self.plan["draft"]
         assert isinstance(draft, dict)
         self._note_follow_up_baseline()
+        if self._follow_up_over_budget():
+            self._pause_follow_up_budget(claim_id)
+            return False
+        self._open_envelope_window()
+        try:
+            return self._run_follow_up(claim_id, next_round)
+        except BudgetExceeded as exc:
+            if exc.code != ENVELOPE_BUDGET:
+                raise
+            self._close_envelope_window()
+            self.engine.emit(
+                "envelope_boundary_stop",
+                claim_id=claim_id,
+                round=next_round,
+                spend_usd=round(self._follow_up_spend(), 4),
+                budget_usd=float(self.envelope["budget_usd"]) if self.envelope else 0.0,
+                lane=Lane.HOLD_FOR_REVIEW.value,
+            )
+            self._stop_at_envelope_boundary(claim_id)
+            return False
+        finally:
+            self._close_envelope_window()
+
+    def _run_follow_up(self, claim_id: str, next_round: int) -> bool:
+        """One follow-up round inside an open envelope window."""
+        claim = self.engine.store.get_claim(claim_id)
+        if claim is None or self.plan is None:
+            raise GovernanceError("follow-up needs a stored claim and a plan")
+        draft = self.plan["draft"]
+        assert isinstance(draft, dict)
         proposal = self.researcher.propose_follow_up(
             claim.text,
             scope=str(self.plan["scope"]),
@@ -875,6 +981,8 @@ class ShurikenController:
         fields: dict[str, object] = {}
         if self.envelope is not None:
             fields["envelope_hash"] = self.envelope["content_hash"]
+            self.envelope["follow_up_rounds_run"] = int(self.envelope.get("follow_up_rounds_run") or 0) + 1
+            fields["envelope_round"] = self.envelope["follow_up_rounds_run"]
         self.engine.emit(
             "follow_up",
             claim_id=claim_id,
@@ -1100,7 +1208,13 @@ class ShurikenController:
                 lane=Lane.HOLD_FOR_REVIEW.value if note == "no_extractable_text" else Lane.FLAG.value,
             )
         for claim, batch in planned:
-            results = self.extractor.extract(claim, batch)
+            try:
+                results = self.extractor.extract(claim, batch)
+            except BudgetExceeded as exc:
+                partial = getattr(exc, "partial_results", None)
+                if partial:
+                    self._keep_paid_results(claim, batch, partial, code=exc.code)
+                raise
             for (source, _text), result in zip(batch, results, strict=True):
                 pair = f"{claim.id}\t{source.id}"
                 if result.reason == "provider_error":
@@ -1131,6 +1245,45 @@ class ShurikenController:
             else:
                 self.engine.exclude_off_topic(source.id, note=note)
         return True
+
+    def _keep_paid_results(
+        self,
+        claim: Claim,
+        batch: list[tuple[Source, str]],
+        results: list[ExtractionResult],
+        *,
+        code: str,
+    ) -> None:
+        """Record the pairs a halted batch already paid for.
+
+        Before this, a budget halt mid-batch dropped every reply in the batch,
+        including the ones that were already billed, and a later pass paid for
+        them again. Their evidence is now written by the extractor, and the
+        pairs are marked done here. Pairs the meter refused stay unread.
+        """
+        kept = 0
+        refused = 0
+        for (source, _text), result in zip(batch, results, strict=True):
+            pair = f"{claim.id}\t{source.id}"
+            if result.reason == BUDGET_HALT:
+                refused += 1
+                continue
+            if result.reason == "provider_error":
+                self.retryable_pairs.add(pair)
+                self.extracted_pairs.add(pair)
+                continue
+            self.retryable_pairs.discard(pair)
+            self.extracted_pairs.add(pair)
+            self.model_pairs.add(pair)
+            kept += 1
+        self.engine.emit(
+            "budget_halt_kept_results",
+            claim_id=claim.id,
+            code=code,
+            kept_pairs=kept,
+            refused_pairs=refused,
+            lane=Lane.PASS_AND_LOG.value,
+        )
 
     def _prefilter_note(self, source: Source, text: str, claim: str) -> str | None:
         """Why this pair should not be sent to the model, or None to send it."""
@@ -1282,6 +1435,17 @@ class ShurikenController:
                 remaining.append((left, right))
             if not remaining:
                 continue
+            batched: list[tuple[str, str]] = []
+            prior_note = self._prior_decision(claim_key)
+            if self.policy.loops.settled_contradictions == "qualify" and prior_note:
+                if self._has_open(Trigger.GENUINE_CONTRADICTION, claim_key):
+                    held = True
+                    continue
+                material = self._triage_settled_pairs(claim_key, remaining, settled_contradictors, prior_note)
+                if not material:
+                    continue
+                remaining = material
+                batched = material[1:]
             if not briefed:
                 self._save()
                 briefed = True
@@ -1294,11 +1458,20 @@ class ShurikenController:
             )
             if result.brief is None:
                 continue
-            grade = result.grade.grade.value if result.grade is not None else None
+            for extra_left, extra_right in batched:
+                self.engine.add_batched_contradiction(claim_key, extra_left, extra_right)
+            grade = self.engine.grade_claim(claim_key).grade.value if batched else (
+                result.grade.grade.value if result.grade is not None else None
+            )
             prior = self._prior_decision(claim_key)
             uncertainty = "Two credible sources conflict. This brief does not decide the conflict."
             if prior:
                 uncertainty = f"{uncertainty} An earlier decision on this claim recorded: {prior}"
+            if batched:
+                uncertainty = (
+                    f"{uncertainty} This card also carries {len(batched)} other materially new "
+                    "pair(s) on the same claim; one decision covers them all."
+                )
             payload = _brief_payload(result.brief)
             if prior:
                 payload["prior_decision"] = prior
@@ -1310,8 +1483,8 @@ class ShurikenController:
                 grade=grade,
                 uncertainty=uncertainty,
                 options=("record_decision",),
-                evidence_ids=(left, right),
-                excerpts=self._excerpts((left, right)),
+                evidence_ids=(left, right, *[item for pair in batched for item in pair]),
+                excerpts=self._excerpts((left, right, *[item for pair in batched for item in pair])),
                 brief=payload,
                 prior_decision=prior,
             )
@@ -1321,6 +1494,53 @@ class ShurikenController:
             self.carries_finding = False
             return False
         return True
+
+    def _triage_settled_pairs(
+        self,
+        claim_id: str,
+        pairs: list[tuple[str, str]],
+        settled_contradictors: set[str],
+        prior_note: str,
+    ) -> list[tuple[str, str]]:
+        """Apply the settled-contradiction rule. Return the materially new pairs.
+
+        The claim already has a recorded human decision. A new pair is
+        materially new when (a) its contradicting source outranks, by tier,
+        every contradicting source that decision covered, or (b) the claim's
+        unsettled contradicting T1 or T2 independence groups reach
+        ``min_independent_sources``, so the weight of evidence could flip.
+        Every other pair is attached as a qualifier under the decision (one
+        row per contradicting source), logged, and shown in the report.
+        """
+        settled_rank = 0
+        for source_id in settled_contradictors:
+            source = self.engine.store.get_source(source_id)
+            if source is not None:
+                settled_rank = max(settled_rank, tier_rank(source.tier or "T3"))
+        unsettled_groups: set[str] = set()
+        for _left, right in pairs:
+            source = self._source_of(right)
+            if source.status == "admitted" and source.tier in {"T1", "T2"}:
+                unsettled_groups.add(source.independence_group or source.id)
+        flips = len(unsettled_groups) >= self.policy.sufficiency.min_independent_sources
+        material: list[tuple[str, str]] = []
+        qualified_sources: set[str] = set()
+        for left, right in pairs:
+            contradictor = self._source_of(right)
+            outranks = tier_rank(contradictor.tier or "T3") > settled_rank
+            if flips or outranks:
+                material.append((left, right))
+                continue
+            if contradictor.id in qualified_sources:
+                continue
+            qualified_sources.add(contradictor.id)
+            self.engine.attach_qualifier(
+                claim_id,
+                left,
+                right,
+                note=f"Attached as a qualifier under the earlier decision on this claim: {prior_note}",
+            )
+        return material
 
     def _brief_caller(self, claim_id: str, left: str, right: str):
         positions = self._brief_positions(claim_id, left, right)
@@ -1367,6 +1587,7 @@ class ShurikenController:
         allow_follow_ups: int | None = None,
         follow_up_budget: float | None = None,
         edit_mode: str | None = None,
+        human_draft: SynthesisDraft | None = None,
     ) -> None:
         trigger = Trigger(card.trigger)
         if trigger is Trigger.PLAN_APPROVAL and choice == "approve":
@@ -1495,7 +1716,28 @@ class ShurikenController:
             self._record_human(reason, choice=choice, claim_id=card.claim_id)
             self._release(SynthesisDraft.model_validate(self.draft_candidate), critic_accepted=False)
             return
-        if trigger is Trigger.DRAFT_REVIEW_FAILED and choice == "edit":
+        if trigger is Trigger.DRAFT_REVIEW_FAILED and choice == "human_edit":
+            if human_draft is None:
+                raise GovernanceError("human_edit needs a replacement draft")
+            self._record_human(reason, choice=choice, claim_id=card.claim_id)
+            self.engine.emit(
+                "human_edited_draft",
+                actor="human",
+                card_id=card.id,
+                draft_id=human_draft.draft_id,
+                sentences=len(human_draft.sentences),
+                evidence_ids=[
+                    citation.evidence_id for sentence in human_draft.sentences for citation in sentence.citations
+                ],
+                lane=Lane.FLAG.value,
+                checkpoint="output",
+            )
+            self._release(human_draft, critic_accepted=False, human_edited=True)
+            return
+        if trigger is Trigger.DRAFT_REVIEW_FAILED and choice in {"end", "edit"}:
+            # ``end`` stops with no finding. ``edit`` is the same choice under
+            # its old name: cards opened before human_edit existed still offer
+            # it, and it never edited any text.
             self._stop_without_finding(reason, choice, claim_id=card.claim_id)
             return
         if trigger is Trigger.DRAFT_REVIEW_FAILED and choice == "rerun":
@@ -1818,7 +2060,7 @@ class ShurikenController:
         """
         if self.plan is None or self.phase is Phase.ESCALATED:
             return
-        self._exclude_neutral_sources()
+        self._account_before_synthesis()
         packet = self._packet()
         cap = self.policy.loops.max_draft_revisions
         revision = 0
@@ -1857,39 +2099,74 @@ class ShurikenController:
                 return
             revision += 1
 
-    def _exclude_neutral_sources(self) -> None:
-        """Log an OFF_TOPIC exclusion for admitted sources with no stance.
+    def _account_before_synthesis(self) -> None:
+        """Give every admitted, uncited-able source a visible reason before drafting.
 
-        The Extractor-Evaluator commits an excerpt for every claim and source
-        pair it reads, with a stance. A source whose every committed excerpt
-        on the plan's claims is ``neutral`` neither supports nor contradicts
-        any claim, so the draft has nothing to cite it for. Without a status
-        change it would sit admitted with no reason code, and the output
-        checkpoint would reject every draft as ``unaccounted_sources``.
+        Two cases used to break the output checkpoint:
 
-        Code makes the change, with the neutral excerpt ids as the rule
-        evidence, so the report lists the source with ``OFF_TOPIC``. A source
-        with any supporting or contradicting excerpt stays admitted and must be
-        cited. A source with no committed excerpt at all is left alone, so it
-        still shows as unaccounted. That case means extraction failed.
+        - A source whose every committed excerpt on the plan's claims is
+          ``neutral`` was excluded here as ``OFF_TOPIC``, silently and with no
+          note, even when it had a T2 tier. It was not off topic: the
+          Extractor-Evaluator read it and found no stance. It now stays
+          admitted with its tier, and code records ``NO_STANCE`` with the
+          neutral excerpt ids so the report lists it. Its excerpts are left out
+          of the synthesis packet, as before.
+        - A source with no committed excerpt at all (every extractor reply was
+          rejected, for example ``claim_mismatch``) sat admitted with no
+          reason, so every draft failed as ``unaccounted_sources`` and no
+          revision could fix it. It is now held as pending ``UNVERIFIABLE``
+          with the note ``no_committed_excerpt``. A source waiting on a
+          provider retry is left alone; ``krios reextract`` handles it.
+
+        Both changes are logged as status changes and summarized in one
+        ``synthesis_accounting`` event.
         """
         if self.plan is None:
             return
         claim_ids = {str(item) for item in self.plan["claim_ids"]}
+        retryable = {pair.split("\t", 1)[1] for pair in self.retryable_pairs}
+        by_source: dict[str, list] = {}
+        for record in self.engine.store.evidence():
+            if record.claim_id in claim_ids and record.committed and not record.branch_pruned:
+                by_source.setdefault(record.source_id, []).append(record)
+        no_stance: list[str] = []
+        held: list[str] = []
         for source in sorted(self.engine.store.sources(), key=lambda item: item.id):
             if source.status != "admitted":
                 continue
-            records = [
-                record
-                for record in self.engine.store.evidence()
-                if record.source_id == source.id
-                and record.claim_id in claim_ids
-                and record.committed
-                and not record.branch_pruned
-            ]
-            if not records or any(record.stance is not Stance.NEUTRAL for record in records):
+            records = by_source.get(source.id, [])
+            if not records:
+                if source.id in retryable:
+                    continue
+                decision = self.engine.hold_unextracted(source.id)
+                if decision.summary.startswith("Source held"):
+                    held.append(source.id)
                 continue
-            self.engine.mark_off_topic(source.id, excerpt_ids=sorted(record.id for record in records))
+            if any(record.stance is not Stance.NEUTRAL for record in records):
+                continue
+            decision = self.engine.mark_no_stance(source.id, excerpt_ids=[record.id for record in records])
+            if decision.summary.startswith("Source read"):
+                no_stance.append(source.id)
+        if no_stance or held:
+            self.engine.emit(
+                "synthesis_accounting",
+                no_stance=len(no_stance),
+                held_no_excerpt=len(held),
+                held_source_ids=held,
+                lane=Lane.FLAG.value,
+                checkpoint="output",
+            )
+
+    def _no_stance_sources(self) -> set[str]:
+        """Admitted sources disclosed as NO_STANCE. Their excerpts stay out of the packet."""
+        found: set[str] = set()
+        for source in self.engine.store.sources():
+            if source.status != "admitted":
+                continue
+            changes = self.engine.store.status_changes(source_id=source.id)
+            if changes and changes[-1].reason_code == ReasonCode.NO_STANCE.value:
+                found.add(source.id)
+        return found
 
     def _consider_draft(self, draft: SynthesisDraft | None, revision: int) -> tuple[bool, bool]:
         """Return ``(report_written, passed_code_checks)``."""
@@ -2010,8 +2287,8 @@ class ShurikenController:
             checkpoint="output",
         )
 
-    def _release(self, draft: SynthesisDraft, *, critic_accepted: bool) -> None:
-        """Write the report from a code-valid draft."""
+    def _release(self, draft: SynthesisDraft, *, critic_accepted: bool, human_edited: bool = False) -> None:
+        """Write the report from a code-valid draft. ``human_edited`` labels a hand-edited release."""
         if self.plan is None:
             return
         text = render_report(
@@ -2027,11 +2304,13 @@ class ShurikenController:
             critic_reasons=() if critic_accepted else critic_reason_lines(self.critic_reviews),
             skipped_queries=dict(self.skipped_queries),
             governance_notes=self._report_notes(),
+            human_edited=human_edited,
         )
         (self.run_dir / REPORT_FILENAME).write_text(text, encoding="utf-8")
         self.accepted_draft = draft.model_dump()
         self.draft_candidate = None
         self.critic_accepted = critic_accepted
+        self.human_edited = bool(human_edited) and not critic_accepted
         self.report_name = REPORT_FILENAME
         self.phase = Phase.REPORTED
         if not critic_accepted:
@@ -2045,6 +2324,7 @@ class ShurikenController:
             "report_written",
             carries_finding=self.carries_finding,
             critic_accepted=critic_accepted,
+            human_edited=self.human_edited,
             report=REPORT_FILENAME,
             lane=Lane.PASS_AND_LOG.value if critic_accepted else Lane.FLAG.value,
             checkpoint="output",
@@ -2068,8 +2348,8 @@ class ShurikenController:
             Trigger.DRAFT_REVIEW_FAILED,
             mode=CardMode.REVIEW_QUEUE,
             blocking=True,
-            uncertainty=DRAFT_HOLD_NOTE,
-            options=("edit", "accept_flagged", "rerun"),
+            uncertainty=f"{DRAFT_HOLD_NOTE} {DRAFT_HOLD_OPTIONS}",
+            options=("human_edit", "accept_flagged", "rerun", "end"),
             evidence_ids=tuple(dict.fromkeys(evidence_ids)),
             critic_reviews=tuple(self._cycle_reviews),
         )
@@ -2088,6 +2368,7 @@ class ShurikenController:
         claims: list[ClaimView] = []
         evidence: list[EvidenceView] = []
         contests: list[ContestView] = []
+        no_stance = self._no_stance_sources()
         for raw_id in self.plan["claim_ids"]:
             claim = self.engine.store.get_claim(str(raw_id))
             if claim is None or not claim.grade:
@@ -2114,6 +2395,8 @@ class ShurikenController:
             for record in self._evidence_for(claim.id):
                 source = self.engine.store.get_source(record.source_id)
                 if source is None or source.status != "admitted":
+                    continue
+                if source.id in no_stance:
                     continue
                 view = EvidenceView(
                     evidence_id=record.id,
@@ -2153,14 +2436,20 @@ class ShurikenController:
 
     def _mark_insufficient(self, grade: GradeResult, *, uncertainty: str | None = None) -> None:
         records = self._evidence_for(grade.claim_id)
+        # Supporting excerpts first, then contradicting, then neutral, so the
+        # card does not read as if every listed source counted toward the gate.
+        order = {Stance.SUPPORTS: 0, Stance.CONTRADICTS: 1, Stance.NEUTRAL: 2}
+        records = sorted(records, key=lambda record: (order.get(record.stance, 3), record.id))
+        base = uncertainty or (
+            "The claim is short of three independent T1 or T2 sources after the follow-up cap."
+        )
         self._open_card(
             Trigger.INSUFFICIENT_EVIDENCE,
             mode=CardMode.REVIEW_QUEUE,
             blocking=True,
             claim_id=grade.claim_id,
             grade=grade.grade.value,
-            uncertainty=uncertainty
-            or ("The claim is short of three independent T1 or T2 sources after the follow-up cap."),
+            uncertainty=f"{base} {self._sufficiency_breakdown(grade, records)}",
             options=("accept_flagged", "widen", "drop"),
             evidence_ids=tuple(record.id for record in records),
             excerpts=tuple(record.excerpt for record in records),
@@ -2168,6 +2457,32 @@ class ShurikenController:
         self.phase = Phase.HOLD
         self.carries_finding = False
         self.handoff = {"ready": False, "note": "The claim is not sufficient. No finding was written."}
+
+    def _sufficiency_breakdown(self, grade: GradeResult, records: list) -> str:
+        """Say what the gate counted, so a card's source list is not misread.
+
+        Only a supporting excerpt from an admitted T1 or T2 source at or above
+        the credibility cutoff counts, and sources in one independence group
+        count once. Contradicting and neutral excerpts are listed on the card
+        for context but never count toward the three-source rule.
+        """
+        by_stance: dict[Stance, set[str]] = {Stance.SUPPORTS: set(), Stance.CONTRADICTS: set(), Stance.NEUTRAL: set()}
+        strong_support: set[str] = set()
+        for record in records:
+            by_stance.setdefault(record.stance, set()).add(record.source_id)
+            if record.stance is not Stance.SUPPORTS:
+                continue
+            source = self.engine.store.get_source(record.source_id)
+            if source is not None and source.status == "admitted" and source.tier in {None, "T1", "T2"}:
+                strong_support.add(source.id)
+        need = self.policy.sufficiency.min_independent_sources
+        return (
+            f"Counted toward the gate: {grade.independent_sources} independent supporting T1 or T2 "
+            f"source group(s) of {need} needed ({len(strong_support)} admitted T1 or T2 supporting "
+            f"source(s) before independence grouping and the credibility cutoff). "
+            f"Listed for context and not counted: {len(by_stance[Stance.CONTRADICTS])} contradicting "
+            f"and {len(by_stance[Stance.NEUTRAL])} neutral source(s)."
+        )
 
     def _stop_without_finding(self, reason: str, choice: str, claim_id: str | None = None) -> None:
         self._record_human(reason, choice=choice, claim_id=claim_id)
@@ -2710,6 +3025,20 @@ class ShurikenController:
             lane=Lane.PASS_AND_LOG.value,
         )
 
+    def _logged_envelope_rounds(self) -> int:
+        """Follow-up events logged under the active envelope, for older runs."""
+        if self.envelope is None:
+            return 0
+        path = self.run_dir / _EVENTS
+        if not path.is_file():
+            return 0
+        envelope_hash = self.envelope.get("content_hash")
+        return sum(
+            1
+            for event in read_events(path)
+            if event.get("event") == "follow_up" and event.get("envelope_hash") == envelope_hash
+        )
+
     def _note_follow_up_baseline(self) -> None:
         """Start the envelope spend clock at the first follow-up, not at approval.
 
@@ -2720,13 +3049,64 @@ class ShurikenController:
         self.envelope["follow_up_cost_usd"] = self.meter.cost_usd
 
     def _follow_up_spend(self) -> float:
-        """Estimated model spend since the first follow-up round."""
+        """Estimated model spend inside follow-up rounds (see ``envelope_spend``)."""
         if self.envelope is None:
             return 0.0
-        baseline = self.envelope.get("follow_up_cost_usd")
-        if baseline is None:
-            return 0.0
-        return max(0.0, self.meter.cost_usd - float(baseline))
+        return envelope_spend(self.envelope, cost_usd=self.meter.cost_usd)
+
+    def _open_envelope_window(self) -> None:
+        """Charge the coming round to the envelope and arm the meter at its cap.
+
+        The meter refuses any model call once spend reaches what is left of
+        the envelope, so a round stops at the boundary instead of finishing
+        and overshooting (one run read $1.57, then $1.82, against $1.50). Calls
+        already running in parallel still finish, so the overshoot is at most
+        one batch of in-flight calls (``extraction.max_concurrency``).
+        """
+        if self.envelope is None:
+            return
+        if self.envelope.get("follow_up_spent_usd") is None:
+            # A run saved before this field existed starts from its old reading.
+            self.envelope["follow_up_spent_usd"] = round(self._follow_up_spend(), 6)
+        remaining = float(self.envelope["budget_usd"]) - float(self.envelope["follow_up_spent_usd"])
+        self.envelope["follow_up_window_start_usd"] = self.meter.cost_usd
+        self.meter.envelope_ceiling_usd = self.meter.cost_usd + max(0.0, remaining)
+
+    def _close_envelope_window(self) -> None:
+        """Book the round's spend and disarm the meter. Safe to call twice."""
+        self.meter.envelope_ceiling_usd = None
+        if self.envelope is None:
+            return
+        start = self.envelope.get("follow_up_window_start_usd")
+        if start is None:
+            return
+        spent = float(self.envelope.get("follow_up_spent_usd") or 0.0)
+        spent += max(0.0, self.meter.cost_usd - float(start))
+        self.envelope["follow_up_spent_usd"] = round(spent, 6)
+        self.envelope["follow_up_window_start_usd"] = None
+
+    def _stop_at_envelope_boundary(self, claim_id: str) -> None:
+        """A round hit the envelope cap mid-way. Hold what it did not read.
+
+        Replies the round already paid for were written by ``_extract`` (see
+        ``_keep_paid_results``), so a source that was read keeps its evidence.
+        Sources the round admitted but did not extract are held as pending
+        ``UNVERIFIABLE`` (``not_extracted_envelope_budget``) so they are
+        visible in the report and are not extracted later outside the
+        envelope. Then the run holds on the usual spend card.
+        """
+        for source in self._fresh_sources():
+            self.extracted.add(source.id)
+            if self._source_was_modeled(source.id):
+                # Paid-for extractions from the cut-off round are kept. The
+                # source is not held; synthesis accounting handles a source
+                # whose replies were all rejected.
+                continue
+            current = self.engine.store.get_source(source.id)
+            if current is None or current.status != "admitted":
+                continue
+            self.engine.hold_unextracted(source.id, note="not_extracted_envelope_budget")
+        self._pause_follow_up_budget(claim_id)
 
     def _follow_up_over_budget(self) -> bool:
         """True when an active envelope's follow-up budget is already spent."""
@@ -2816,7 +3196,7 @@ class ShurikenController:
         scope: str | None,
         tier: str | None,
     ) -> None:
-        if choice in {"edit", "widen"}:
+        if choice in {"edit", "widen"} and card.trigger != Trigger.DRAFT_REVIEW_FAILED.value:
             if not scope:
                 raise GovernanceError("editing a plan requires a scope")
             if self.plan is not None and not scopes_materially_differ(str(self.plan["scope"]), scope):
@@ -2860,8 +3240,31 @@ class ShurikenController:
             return {}
         return {"missing_adapters": names}
 
+    def _direct_answer(self) -> DirectAnswer | None:
+        """Deterministic check that some key claim answers the question."""
+        if self.plan is None:
+            return None
+        draft = self.plan.get("draft")
+        claims = draft.get("key_claims", []) if isinstance(draft, dict) else []
+        if not isinstance(claims, list):
+            return None
+        return assess_direct_answer(self.question, [str(item) for item in claims])
+
     def _approval_uncertainty(self, base: str) -> str:
         text = base + uncovered_card_sentence(self._uncovered_parts())
+        direct = self._direct_answer()
+        if direct is not None:
+            if not direct.answered:
+                self.engine.emit(
+                    "plan_check",
+                    check="direct_answer",
+                    answered=False,
+                    best_claim_index=direct.best_index,
+                    best_coverage=direct.best_coverage,
+                    side_framed=list(direct.side_framed),
+                    lane=Lane.FLAG.value,
+                )
+            text += direct_answer_card_sentence(direct)
         missing = self._missing_planned_adapters()
         if not missing:
             return text
@@ -2924,6 +3327,7 @@ class ShurikenController:
             "accepted_draft": self.accepted_draft,
             "draft_candidate": self.draft_candidate,
             "critic_accepted": self.critic_accepted,
+            "human_edited": self.human_edited,
             "critic_reviews": self.critic_reviews,
             "report": self.report_name,
             "call_log": self.call_log_mode,
@@ -2989,6 +3393,7 @@ class ShurikenController:
         candidate = raw.get("draft_candidate")
         self.draft_candidate = candidate if isinstance(candidate, dict) else None
         self.critic_accepted = bool(raw.get("critic_accepted", False))
+        self.human_edited = bool(raw.get("human_edited", False))
         reviews = raw.get("critic_reviews", [])
         self.critic_reviews = [item for item in reviews if isinstance(item, dict)] if isinstance(reviews, list) else []
         self.report_name = _optional(raw.get("report"))
@@ -3008,6 +3413,10 @@ class ShurikenController:
         self.retryable_pairs = set(str(item) for item in retryable) if isinstance(retryable, list) else set()
         envelope = raw.get("envelope")
         self.envelope = envelope if isinstance(envelope, dict) else None
+        if self.envelope is not None and self.envelope.get("follow_up_rounds_run") is None:
+            # A run saved before the counter existed: count the logged rounds
+            # that ran under this envelope.
+            self.envelope["follow_up_rounds_run"] = self._logged_envelope_rounds()
         self.stopped = bool(raw.get("stopped", False))
 
 
@@ -3129,6 +3538,7 @@ def replay_run(
                 if "follow_up_budget" in action
                 else None,
                 edit_mode=edit_mode,
+                draft=action.get("draft") if isinstance(action.get("draft"), dict) else None,
             )
         elif action.get("op") == "stop":
             session.stop(str(action["reason"]))
@@ -3277,6 +3687,7 @@ def _assemble(
         ),
         policy,
     )
+    extractor.trace_mismatch = logger is not None and logger.mode == "full"
     synthesizer = Synthesizer(
         _MeteredLLM(
             synthesizer_client, token_box, policy.models.synthesizer, meter, role="synthesizer", call_log=logger

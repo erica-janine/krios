@@ -269,7 +269,13 @@ def test_grade_cannot_be_upgraded(tmp_path: Path) -> None:
 def test_contested_claim_shows_both_positions_and_the_decision(tmp_path: Path) -> None:
     rows = [_row(f"s{index}", QUERY, EXCERPT) for index in range(1, 4)]
     rows.append(_row("s4", QUERY, CONTRA))
+    hedged_text = "The synthetic studies may support a higher recall, but the claim is contested."
     good = _draft(
+        grade="Medium",
+        contested=True,
+        carries_finding=False,
+        hedged=True,
+        text=hedged_text,
         contested_blocks=[
             {
                 "claim_id": "claim-plan-1-0",
@@ -281,6 +287,11 @@ def test_contested_claim_shows_both_positions_and_the_decision(tmp_path: Path) -
         ]
     )
     wrong = _draft(
+        grade="Medium",
+        contested=True,
+        carries_finding=False,
+        hedged=True,
+        text=hedged_text,
         contested_blocks=[
             {
                 "claim_id": "claim-plan-1-0",
@@ -318,6 +329,14 @@ def test_contested_claim_shows_both_positions_and_the_decision(tmp_path: Path) -
     assert "Position against: Another synthetic study reports that the result did not hold." in report
     assert "Researcher decision: The two results describe different periods" in report
     assert "The first source wins" not in report
+    # The decision is shown with the claim, and the claim is still contested.
+    assert "- Contested: yes, decision recorded" in report
+    assert "- Contested: no" not in report
+    assert "- Grade: Medium" in report
+    claim = session.engine.store.claims()[0]
+    assert claim.contested is True and claim.grade == "Medium"
+    # One decision line, even though the store holds the note on the claim.
+    assert report.count("- The two results describe different periods") <= 1
     assert session.synthesizer.compose_calls == 2
     assert session.critic.review_calls == 1
 
@@ -344,7 +363,7 @@ def test_revision_cap_escalates_instead_of_looping(tmp_path: Path) -> None:
     assert session.synthesizer.compose_calls == 3
     assert not (session.run_dir / "report.md").is_file()
     card = _open(session, "draft_review_failed")
-    assert card.options == ("edit", "accept_flagged", "rerun")
+    assert card.options == ("human_edit", "accept_flagged", "rerun", "end")
     assert "hold_for_review" in _events(session)
     session.decide(card.id, "accept_flagged", "Release the synthetic draft with the review flag")
     assert session.phase is Phase.REPORTED
@@ -753,10 +772,12 @@ def _synth_prompts(session) -> dict[int, str]:
     return found
 
 
-def test_neutral_only_source_is_logged_off_topic_and_the_draft_reconciles(tmp_path: Path) -> None:
-    """Regression for live-004: an admitted source whose only excerpts are
-    neutral used to stay admitted with no reason code, so every draft failed
-    ``unaccounted_sources``. Code now logs OFF_TOPIC with the excerpt ids."""
+def test_neutral_only_source_is_disclosed_no_stance_and_the_draft_reconciles(tmp_path: Path) -> None:
+    """Regression: an admitted source whose only excerpts are neutral used to
+    stay admitted with no reason code, then was excluded as OFF_TOPIC with no
+    note at synthesis (one run swept 59).
+    It now stays admitted with its tier, and code logs NO_STANCE with the
+    neutral excerpt ids, so the draft reconciles and nothing is excluded."""
     rows = [_row(f"s{index}", QUERY, EXCERPT) for index in range(1, 4)]
     rows.append(_row("s4", QUERY, NEUTRAL))
     draft = _draft(
@@ -778,17 +799,21 @@ def test_neutral_only_source_is_logged_off_topic_and_the_draft_reconciles(tmp_pa
     assert neutral and all(record.stance is Stance.NEUTRAL and record.committed for record in neutral)
     assert session.phase is Phase.REPORTED, _events(session)
     source = store.get_source("s4")
-    assert source is not None and source.status == "excluded"
+    assert source is not None and source.status == "admitted"
+    assert source.tier is not None
     changes = store.status_changes(source_id="s4")
-    assert changes[-1].reason_code == "OFF_TOPIC"
+    assert changes[-1].reason_code == "NO_STANCE"
     assert changes[-1].made_by == "code"
+    assert changes[-1].new_status == "admitted"
+    assert changes[-1].note == "neutral_on_every_plan_claim"
     assert changes[-1].rule_or_excerpt_id == ",".join(sorted(record.id for record in neutral))
+    assert not any(change.reason_code == "OFF_TOPIC" for change in changes)
     prompt = _synth_prompts(session)[0]
     sources_block = prompt.split("Sources:\n", 1)[1].split("Contests:", 1)[0]
     assert "- s4" not in sources_block
     assert all(f"- s{index}" in sources_block for index in range(1, 4))
     report = (session.run_dir / "report.md").read_text(encoding="utf-8")
-    assert "s4 |" in report and "OFF_TOPIC" in report
+    assert "s4 |" in report and "NO_STANCE" in report
     retrieved, cited_n, excluded, unaccounted = _counts(report)
     assert unaccounted == 0
     assert retrieved == cited_n + excluded
