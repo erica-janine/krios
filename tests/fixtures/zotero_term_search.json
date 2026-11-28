@@ -1,0 +1,102 @@
+{
+  "overreliance": [
+    {
+      "key": "TRUST01",
+      "data": {
+        "key": "TRUST01",
+        "itemType": "journalArticle",
+        "title": "To Trust or to Think: Cognitive Forcing Functions Can Reduce Overreliance on AI",
+        "creators": [
+          {"creatorType": "author", "firstName": "Z.", "lastName": "Synthetic"}
+        ],
+        "date": "2021-04-13",
+        "DOI": "10.5555/synthetic.krios.trust",
+        "publicationTitle": "Journal of Synthetic Evidence",
+        "url": "https://example.invalid/synthetic-trust",
+        "abstractNote": "People overrely on AI suggestions.",
+        "tags": [{"tag": "overreliance"}]
+      }
+    }
+  ],
+  "calibration": [
+    {
+      "key": "CALIB01",
+      "data": {
+        "key": "CALIB01",
+        "itemType": "conferencePaper",
+        "title": "Just Ask for Calibration: Strategies for Eliciting Calibrated Confidence",
+        "creators": [
+          {"creatorType": "author", "firstName": "Y.", "lastName": "Synthetic"}
+        ],
+        "date": "2023-01-01",
+        "DOI": "10.5555/synthetic.krios.calibration",
+        "publicationTitle": "Synthetic EMNLP",
+        "url": "https://example.invalid/synthetic-calibration",
+        "abstractNote": "Verbalized confidence can be elicited from language models.",
+        "tags": []
+      }
+    }
+  ],
+  "trust": [
+    {
+      "key": "TRUST01",
+      "data": {
+        "key": "TRUST01",
+        "itemType": "journalArticle",
+        "title": "To Trust or to Think: Cognitive Forcing Functions Can Reduce Overreliance on AI",
+        "creators": [
+          {"creatorType": "author", "firstName": "Z.", "lastName": "Synthetic"}
+        ],
+        "date": "2021-04-13",
+        "DOI": "10.5555/synthetic.krios.trust",
+        "publicationTitle": "Journal of Synthetic Evidence",
+        "url": "https://example.invalid/synthetic-trust",
+        "abstractNote": "People overrely on AI suggestions.",
+        "tags": [{"tag": "overreliance"}]
+      }
+    },
+    {
+      "key": "TRUSTNOTE",
+      "data": {
+        "key": "TRUSTNOTE",
+        "itemType": "note",
+        "title": "A note that mentions trust",
+        "note": "Skip me."
+      }
+    }
+  ],
+  "language": [
+    {
+      "key": "PARROT01",
+      "data": {
+        "key": "PARROT01",
+        "itemType": "conferencePaper",
+        "title": "On the Dangers of Stochastic Parrots: Can Language Models Be Too Big?",
+        "creators": [
+          {"creatorType": "author", "firstName": "E.", "lastName": "Synthetic"}
+        ],
+        "date": "2021-03-01",
+        "DOI": "10.5555/synthetic.krios.parrots",
+        "url": "https://example.invalid/synthetic-parrots",
+        "abstractNote": "A synthetic stand-in for a language-model critique.",
+        "tags": []
+      }
+    },
+    {
+      "key": "HELM01",
+      "data": {
+        "key": "HELM01",
+        "itemType": "conferencePaper",
+        "title": "Holistic Evaluation of Language Models",
+        "creators": [
+          {"creatorType": "author", "firstName": "P.", "lastName": "Synthetic"}
+        ],
+        "date": "2022-11-01",
+        "DOI": "10.5555/synthetic.krios.helm",
+        "url": "https://example.invalid/synthetic-helm",
+        "abstractNote": "A synthetic stand-in for a language-model benchmark.",
+        "tags": []
+      }
+    }
+  ]
+}

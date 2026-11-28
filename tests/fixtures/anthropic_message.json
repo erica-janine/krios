@@ -1,0 +1,9 @@
+{
+  "id": "msg_synthetic",
+  "type": "message",
+  "model": "claude-sonnet-5-5",
+  "content": [
+    {"type": "text", "text": "{\"claim\": \"synthetic\"}"}
+  ],
+  "stop_reason": "end_turn"
+}

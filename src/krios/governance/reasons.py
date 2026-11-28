@@ -1,0 +1,52 @@
+"""Reason codes for status changes.
+
+Module 5 consolidated twelve codes into eight. Module 6 adds SUSPECT_CONTENT.
+The nine codes below are the closed set. Retired names still canonicalize so
+an old label cannot enter the store under a tenth code.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+
+
+class ReasonCode(str, Enum):
+    """The Module 6 set: the Module 5 eight, plus SUSPECT_CONTENT."""
+
+    RETRACTED = "RETRACTED"
+    UNVERIFIABLE = "UNVERIFIABLE"
+    DUPLICATE = "DUPLICATE"
+    BELOW_CUTOFF = "BELOW_CUTOFF"
+    OFF_TOPIC = "OFF_TOPIC"
+    NOT_PUBLIC = "NOT_PUBLIC"
+    TIER3_ONLY = "TIER3_ONLY"
+    RESEARCHER_DECISION = "RESEARCHER_DECISION"
+    SUSPECT_CONTENT = "SUSPECT_CONTENT"
+
+
+# Module 5 lean mapping. SUPERSEDED is a duplicate, a failed venue check is an
+# input to the credibility cutoff, and a locator mismatch or a stale source is
+# a verification failure.
+RETIRED_REASON_CODES: dict[str, ReasonCode] = {
+    "SUPERSEDED": ReasonCode.DUPLICATE,
+    "VENUE_CHECK": ReasonCode.BELOW_CUTOFF,
+    "LOCATOR_MISMATCH": ReasonCode.UNVERIFIABLE,
+    "STALE": ReasonCode.UNVERIFIABLE,
+}
+
+
+def canonicalize_reason(code: str | ReasonCode) -> tuple[ReasonCode, str | None]:
+    """Return ``(canonical, retired_name)``.
+
+    ``retired_name`` is set when ``code`` was one of the four retired labels.
+    """
+    if isinstance(code, ReasonCode):
+        return code, None
+    try:
+        return ReasonCode(code), None
+    except ValueError:
+        retired = RETIRED_REASON_CODES.get(code)
+        if retired is None:
+            known = ", ".join(item.value for item in ReasonCode)
+            raise ValueError(f"unknown reason code {code!r}; known codes: {known}") from None
+        return retired, code

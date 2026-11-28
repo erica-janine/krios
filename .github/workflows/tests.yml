@@ -1,0 +1,113 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - name: Run pytest
+        run: pytest --junitxml=reports/junit.xml --cov=krios --cov-report=xml:reports/coverage.xml --cov-report=term
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ github.run_number }}
+          path: reports/
+          retention-days: 90
+          if-no-files-found: error
+      - name: Write the job summary
+        if: always()
+        run: |
+          python - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          def counts(path: Path) -> tuple[int, int, int, int]:
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag == "testsuite" else list(root.findall("testsuite"))
+              tests = failures = errors = skipped = 0
+              for suite in suites:
+                  tests += int(suite.attrib.get("tests", 0))
+                  failures += int(suite.attrib.get("failures", 0))
+                  errors += int(suite.attrib.get("errors", 0))
+                  skipped += int(suite.attrib.get("skipped", 0))
+              return tests, failures, errors, skipped
+
+          lines = ["## Test results", ""]
+          junit = Path("reports/junit.xml")
+          coverage = Path("reports/coverage.xml")
+          if junit.is_file():
+              tests, failures, errors, skipped = counts(junit)
+              passed = tests - failures - errors - skipped
+              lines.extend(
+                  [
+                      "| Result | Count |",
+                      "| --- | ---: |",
+                      f"| Passed | {passed} |",
+                      f"| Failed | {failures} |",
+                      f"| Skipped | {skipped} |",
+                      f"| Errors | {errors} |",
+                      "",
+                  ]
+              )
+          else:
+              lines.extend(["Pytest did not write `reports/junit.xml`.", ""])
+          if coverage.is_file():
+              root = ET.parse(coverage).getroot()
+              covered = int(root.attrib["lines-covered"])
+              valid = int(root.attrib["lines-valid"])
+              percent = (100.0 * covered / valid) if valid else 0.0
+              lines.append(f"**Coverage:** {percent:.1f}% of `krios` lines ({covered} of {valid}).")
+              lines.append("")
+          else:
+              lines.append("Pytest did not write `reports/coverage.xml`.")
+              lines.append("")
+          text = "\n".join(lines)
+          print(text)
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as handle:
+                  handle.write(text)
+                  if not text.endswith("\n"):
+                      handle.write("\n")
+          PY
+
+  release-reports:
+    needs: pytest
+    if: always() && github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download test reports
+        uses: actions/download-artifact@v4
+        with:
+          name: test-reports-${{ github.run_number }}
+          path: reports
+      - name: Attach reports to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          mapfile -d '' files < <(find reports -type f \( -name junit.xml -o -name coverage.xml \) -print0)
+          if ((${#files[@]} == 0)); then
+            echo "No test reports were produced to attach."
+            exit 1
+          fi
+          gh release upload "$tag" "${files[@]}" --clobber

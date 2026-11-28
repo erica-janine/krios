@@ -1,0 +1,73 @@
+{
+  "openalex": [
+    {
+      "query": "synthetic recall practice",
+      "text": "Introduction. The synthetic result held. End of the synthetic source.",
+      "source": {
+        "id": "s1",
+        "url": "https://synthetic.example/s1",
+        "title": "Synthetic study s1",
+        "author": "A. Synthetic",
+        "published_at": "2024-06-01",
+        "work_type": "journal-article",
+        "venue": "Synthetic Journal",
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "doi": "synthetic:10.0000/s1",
+        "doi_resolves": true
+      }
+    },
+    {
+      "query": "synthetic recall practice",
+      "text": "Introduction. The synthetic result held. End of the synthetic source.",
+      "source": {
+        "id": "s2",
+        "url": "https://synthetic.example/s2",
+        "title": "Synthetic study s2",
+        "author": "A. Synthetic",
+        "published_at": "2024-06-01",
+        "work_type": "journal-article",
+        "venue": "Synthetic Journal",
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "doi": "synthetic:10.0000/s2",
+        "doi_resolves": true
+      }
+    },
+    {
+      "query": "synthetic recall practice",
+      "text": "Introduction. The synthetic result held. End of the synthetic source.",
+      "source": {
+        "id": "s3",
+        "url": "https://synthetic.example/s3",
+        "title": "Synthetic study s3",
+        "author": "A. Synthetic",
+        "published_at": "2024-06-01",
+        "work_type": "journal-article",
+        "venue": "Synthetic Journal",
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "doi": "synthetic:10.0000/s3",
+        "doi_resolves": true
+      }
+    },
+    {
+      "query": "synthetic recall practice",
+      "text": "Introduction. This synthetic paper was withdrawn. End of the synthetic source.",
+      "source": {
+        "id": "rx",
+        "url": "https://synthetic.example/rx",
+        "title": "Synthetic study rx",
+        "author": "A. Synthetic",
+        "published_at": "2024-06-01",
+        "work_type": "journal-article",
+        "venue": "Synthetic Journal",
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "doi": "synthetic:10.0000/rx",
+        "doi_resolves": true,
+        "is_retracted": true
+      }
+    }
+  ]
+}

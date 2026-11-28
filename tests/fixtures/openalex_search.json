@@ -1,0 +1,77 @@
+{
+  "meta": {"count": 3, "page": 1, "per_page": 25},
+  "results": [
+    {
+      "id": "https://openalex.org/W9000000001",
+      "doi": "https://doi.org/10.5555/synthetic.krios.alpha",
+      "display_name": "Synthetic study of a fictional override rate",
+      "publication_year": 2024,
+      "publication_date": "2024-03-01",
+      "type": "article",
+      "is_retracted": false,
+      "authorships": [
+        {"author": {"display_name": "A. Synthetic"}},
+        {"author": {"display_name": "B. Example"}}
+      ],
+      "primary_location": {
+        "landing_page_url": "https://example.invalid/synthetic-alpha",
+        "version": "publishedVersion",
+        "source": {
+          "display_name": "Journal of Synthetic Evidence",
+          "type": "journal",
+          "host_organization_name": "Synthetic Press"
+        }
+      },
+      "open_access": {"oa_url": "https://example.invalid/synthetic-alpha.pdf"},
+      "ids": {"doi": "https://doi.org/10.5555/synthetic.krios.alpha"},
+      "abstract_inverted_index": {
+        "Synthetic": [0],
+        "cohorts": [1],
+        "showed": [2],
+        "no": [3],
+        "change": [4]
+      }
+    },
+    {
+      "id": "https://openalex.org/W9000000002",
+      "doi": "https://doi.org/10.5555/synthetic.krios.beta",
+      "display_name": "Synthetic preprint later issued as a journal article",
+      "publication_year": 2023,
+      "publication_date": "2023-01-15",
+      "type": "preprint",
+      "is_retracted": false,
+      "authorships": [{"author": {"display_name": "C. Synthetic"}}],
+      "primary_location": {
+        "landing_page_url": "https://example.invalid/synthetic-beta",
+        "version": "submittedVersion",
+        "source": {"display_name": "Synthetic Preprint Server", "type": "repository"}
+      },
+      "locations": [
+        {
+          "version": "submittedVersion",
+          "landing_page_url": "https://example.invalid/synthetic-beta"
+        },
+        {
+          "version": "publishedVersion",
+          "doi": "https://doi.org/10.5555/synthetic.krios.beta-published"
+        }
+      ],
+      "abstract_inverted_index": {"Draft": [0], "text": [1]}
+    },
+    {
+      "id": "https://openalex.org/W9000000003",
+      "doi": "https://doi.org/10.5555/synthetic.krios.gamma",
+      "display_name": "Synthetic retracted note",
+      "publication_year": 2022,
+      "publication_date": "2022-05-01",
+      "type": "article",
+      "is_retracted": true,
+      "authorships": [{"author": {"display_name": "D. Synthetic"}}],
+      "primary_location": {
+        "landing_page_url": "https://example.invalid/synthetic-gamma",
+        "version": "publishedVersion",
+        "source": {"display_name": "Journal of Synthetic Evidence", "type": "journal"}
+      }
+    }
+  ]
+}

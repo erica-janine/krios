@@ -1,0 +1,7 @@
+# Example only. This file is not loaded.
+# Copy the address into config/policy.toml under [retrieval], pass
+# --openalex-mailto, or set OPENALEX_MAILTO. Do not commit a real address.
+# OPENALEX_MAILTO overrides the policy value. The CLI flag overrides both.
+
+[retrieval]
+openalex_mailto = "you@example.com"

@@ -1,0 +1,5 @@
+{
+  "id": "resp_synthetic",
+  "model": "grok-4.7",
+  "output_text": "A synthetic critic note."
+}

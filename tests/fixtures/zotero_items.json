@@ -1,0 +1,58 @@
+[
+  {
+    "key": "SYNTHALPHA",
+    "data": {
+      "key": "SYNTHALPHA",
+      "itemType": "journalArticle",
+      "title": "Synthetic study of a fictional override rate",
+      "creators": [
+        {"creatorType": "author", "firstName": "A.", "lastName": "Synthetic"},
+        {"creatorType": "author", "firstName": "B.", "lastName": "Example"}
+      ],
+      "date": "2024-03-01",
+      "DOI": "10.5555/synthetic.krios.alpha",
+      "publicationTitle": "Journal of Synthetic Evidence",
+      "url": "https://example.invalid/synthetic-alpha",
+      "citationKey": "Synthetic2024Override",
+      "abstractNote": "A curated abstract of the synthetic alpha study.",
+      "tags": []
+    }
+  },
+  {
+    "key": "SYNTHONLY",
+    "data": {
+      "key": "SYNTHONLY",
+      "itemType": "webpage",
+      "title": "Synthetic lab notebook page",
+      "creators": [{"creatorType": "author", "name": "E. Synthetic"}],
+      "date": "2024",
+      "url": "https://example.invalid/synthetic-notebook",
+      "extra": "Citation Key: Synthetic2024Notebook",
+      "abstractNote": "A synthetic webpage with no DOI.",
+      "tags": []
+    }
+  },
+  {
+    "key": "SYNTHNOTE",
+    "data": {
+      "key": "SYNTHNOTE",
+      "itemType": "note",
+      "title": "This note is not a source",
+      "note": "Skip me."
+    }
+  },
+  {
+    "key": "SYNTHRETRACT",
+    "data": {
+      "key": "SYNTHRETRACT",
+      "itemType": "journalArticle",
+      "title": "Synthetic copy that does not know it was retracted",
+      "creators": [{"creatorType": "author", "firstName": "D.", "lastName": "Synthetic"}],
+      "date": "2022-05-01",
+      "DOI": "https://doi.org/10.5555/synthetic.krios.gamma",
+      "publicationTitle": "Journal of Synthetic Evidence",
+      "url": "https://example.invalid/synthetic-gamma",
+      "tags": [{"tag": "retracted"}]
+    }
+  }
+]

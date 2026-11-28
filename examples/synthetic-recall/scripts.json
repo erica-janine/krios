@@ -1,0 +1,175 @@
+{
+  "tasks": {
+    "plan:depth=1:parent=root": {
+      "plans": [
+        {
+          "plan_id": "plan-1",
+          "sub_questions": [
+            "What does the synthetic literature report?"
+          ],
+          "key_claims": [
+            "A synthetic practice improves recall."
+          ],
+          "queries": [
+            {
+              "element_id": "q-1",
+              "adapter": "openalex",
+              "query": "synthetic recall practice"
+            }
+          ],
+          "inclusion_criteria": [
+            "Peer-reviewed synthetic studies"
+          ],
+          "exclusion_criteria": [
+            "Licensed sources"
+          ],
+          "expected_evidence_types": [
+            "journal-article"
+          ],
+          "scope": "public scholarly sources",
+          "rationale": "The plan keeps to public scholarly sources and looks for peer-reviewed studies."
+        }
+      ]
+    },
+    "plan:depth=2:parent=plan-1": {
+      "plans": [
+        {
+          "plan_id": "plan-1b",
+          "sub_questions": [
+            "What does the synthetic literature report?"
+          ],
+          "key_claims": [
+            "A synthetic practice improves recall."
+          ],
+          "queries": [
+            {
+              "element_id": "q-1",
+              "adapter": "openalex",
+              "query": "synthetic recall practice refined"
+            }
+          ],
+          "inclusion_criteria": [
+            "Peer-reviewed synthetic studies"
+          ],
+          "exclusion_criteria": [
+            "Licensed sources"
+          ],
+          "expected_evidence_types": [
+            "journal-article"
+          ],
+          "scope": "public scholarly sources",
+          "rationale": "The plan keeps to public scholarly sources and looks for peer-reviewed studies."
+        }
+      ]
+    },
+    "critic:plan": {
+      "relevance": 0.9,
+      "element_ids": [
+        "q-1"
+      ],
+      "note": "The query names the synthetic practice."
+    },
+    "synthesize:revision=0": {
+      "draft_id": "draft-0",
+      "sentences": [
+        {
+          "text": "The synthetic studies support a higher recall after the practice.",
+          "claim_id": "claim-plan-1-0",
+          "grade": "High",
+          "contested": false,
+          "carries_finding": true,
+          "hedged": false,
+            "citations": [
+              {
+                "evidence_id": "id-0006",
+                "locator": "p. 2"
+              },
+              {
+                "evidence_id": "id-0007",
+                "locator": "p. 2"
+              },
+              {
+                "evidence_id": "id-0008",
+                "locator": "p. 2"
+              }
+            ]
+        }
+      ],
+      "contested": [],
+      "limitations": [
+        "These sources are synthetic and do not establish a real-world effect."
+      ]
+    },
+    "critic:draft": {
+      "accept": true,
+        "excerpt_ids": [
+          "id-0006",
+          "id-0007",
+          "id-0008"
+        ],
+      "claim_ids": [
+        "claim-plan-1-0"
+      ],
+      "note": "The cited records support the sentence."
+    },
+    "critic:tier:s1": {
+      "proposed_tier": "T1",
+      "action": "keep",
+      "excerpt_ids": [],
+      "rationale": "The code tier stands."
+    },
+    "critic:tier:s2": {
+      "proposed_tier": "T1",
+      "action": "keep",
+      "excerpt_ids": [],
+      "rationale": "The code tier stands."
+    },
+    "critic:tier:s3": {
+      "proposed_tier": "T1",
+      "action": "keep",
+      "excerpt_ids": [],
+      "rationale": "The code tier stands."
+    }
+  },
+  "sources": {
+    "s1": {
+      "claim": "A synthetic practice improves recall.",
+      "excerpt": "The synthetic result held.",
+      "locator": "p. 2",
+      "stance": "supports",
+      "proposed_tier": "T1",
+      "credibility_inputs": {
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "disclosed_methods": true
+      },
+      "rationale": "The excerpt bears on the claim."
+    },
+    "s2": {
+      "claim": "A synthetic practice improves recall.",
+      "excerpt": "The synthetic result held.",
+      "locator": "p. 2",
+      "stance": "supports",
+      "proposed_tier": "T1",
+      "credibility_inputs": {
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "disclosed_methods": true
+      },
+      "rationale": "The excerpt bears on the claim."
+    },
+    "s3": {
+      "claim": "A synthetic practice improves recall.",
+      "excerpt": "The synthetic result held.",
+      "locator": "p. 2",
+      "stance": "supports",
+      "proposed_tier": "T1",
+      "credibility_inputs": {
+        "peer_reviewed": true,
+        "venue_indexed": true,
+        "disclosed_methods": true
+      },
+      "rationale": "The excerpt bears on the claim."
+    }
+  }
+}

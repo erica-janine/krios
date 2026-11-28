@@ -1,0 +1,260 @@
+# KRIOS guardrail policy.
+# Versioned with the code. Agents cannot change this file.
+# Only the human researcher edits it.
+#
+# A section marked provisional = true is an open decision or an uncalibrated
+# placeholder. The loop caps in [plan_search] and [loops] are design rules.
+
+schema_version = 1
+
+[sufficiency]
+# Provisional until the golden set calibrates the threshold.
+# High counts independent sources (an independence group counts once), not
+# source types. Whether High should require three source types is still open.
+# count_source_types stays false until that is decided.
+provisional = true
+min_independent_sources = 3
+min_credibility = 0.6
+count_source_types = false
+
+[tiers]
+# Provisional: scholarly books are an open decision. The ceiling below is a
+# placeholder, not a settled classification. Preprints and working papers are
+# capped at T2; that cap is a rule, not a placeholder.
+provisional = true
+peer_reviewed_ceiling = "T1"
+preprint_ceiling = "T2"
+working_paper_ceiling = "T2"
+scholarly_book_ceiling = "T2"
+missing_metadata_ceiling = "T3"
+
+[credibility]
+# Provisional weights. The formula is deterministic and uncalibrated.
+# A failed venue check is folded into this cutoff (retired code VENUE_CHECK).
+provisional = true
+cutoff = 0.6
+weight_peer_review = 0.35
+weight_venue = 0.25
+weight_recency = 0.20
+weight_independence = 0.20
+
+[currency]
+# Open decision. window_days is unset on purpose. While it is unset, age alone
+# does not mark a source unverifiable. Set a positive integer to enable the
+# check for sources flagged fast-moving (retired code STALE maps here).
+provisional = true
+
+[budget]
+# Decided 2026-11-25 by the researcher. The controller enforces both limits.
+# per_run_cost_ceiling_usd is checked against the run's estimated spend
+# (reported tokens x the per-model prices in [models.*]) before every model
+# call. 5.0 is the proving-run value for the first live runs. It is meant to
+# be raised once those runs are reviewed.
+# wall_clock_seconds counts active controller time. Time spent waiting for a
+# person at a decision card does not count.
+# Either limit stops the run at a budget card (end or resume). A resume grants
+# one more ceiling of each. per_run_token_ceiling stays unset; it counts model
+# calls, and the step cap already bounds those.
+provisional = false
+per_run_cost_ceiling_usd = 5.0
+wall_clock_seconds = 1800
+
+[run_log]
+# Decided 2026-11-25 by the researcher. `krios prune-logs` deletes the
+# events.jsonl of a finished run older than retention_days and leaves a
+# small tombstone. 90 days matches the CI test-report artifacts. redact
+# scrubs API keys, bearer tokens, and email addresses from every event
+# before it is written.
+# call_log is the per-call model log for `krios run`, `krios approve-plan`,
+# and `krios decide`. summary writes llm_calls.jsonl: one line per call with
+# the agent, model, timestamp, tokens in and out, cost, duration, and outcome.
+# full also writes the redacted prompt and response under llm_calls/. off
+# writes nothing. Those commands' --call-log flag overrides this value.
+# Secrets are scrubbed in every mode. `krios calls` prints the log.
+# `krios prune-logs` deletes it with events.jsonl.
+provisional = false
+retention_days = 90
+redact = true
+call_log = "summary"
+
+[plan_search]
+# Depth 2, beam 2. The Researcher proposes three candidates; the best two are
+# refined once (3 + 2 * 3 = 9), which is also the hard plan cap.
+provisional = false
+depth = 2
+beam = 2
+branching_factor = 3
+max_plans = 9
+max_calls = 25
+max_seconds = 180
+code_weight = 0.80
+critic_weight = 0.20
+prune_below = 0.40
+accept_at = 0.70
+
+[loops]
+# max_follow_up_rounds is the hard cap on targeted follow-up rounds per claim.
+# The follow-up envelope is a separate, opt-in grant. It ships off: every
+# revised plan still waits for a fresh human approval. Set
+# follow_up_envelope = true to grant the rounds and budget below on every
+# approval. The CLI can grant one approval's envelope without that switch:
+# `krios approve-plan --allow-follow-ups N --follow-up-budget X`.
+# N cannot exceed max_follow_up_rounds. When follow_up_envelope_rounds is
+# greater than zero it tightens that cap further. The budget cannot exceed
+# per_run_cost_ceiling_usd. Rounds of 0 and a budget of 0 leave the envelope
+# off. Code auto-approves a follow-up revision only inside the grant: same
+# question, no wider scope, no new source adapter, no non-public material,
+# and within the round count and the spend cap. Anything else still waits.
+provisional = false
+max_follow_up_rounds = 2
+max_draft_revisions = 2
+follow_up_envelope = false
+follow_up_envelope_rounds = 0
+follow_up_envelope_budget_usd = 0.0
+
+[critic]
+# Family check. These names must match [models]. The Critic's family has to
+# differ from the generators' family. They are family names, not model ids.
+provisional = false
+model_family = "xai"
+generator_model_family = "anthropic"
+
+[models]
+# Per-agent model ids. Edit this table to override them. The ids are real
+# provider ids, not placeholders. Checked 2026-11-16 against Anthropic's
+# models overview (https://platform.claude.com/docs/en/models/overview):
+# Claude API id claude-opus-5-5 is Claude Opus 5.5, and claude-sonnet-5-5 is
+# Claude Sonnet 5.5. Researcher and Synthesizer use Opus. Extractor-Evaluator
+# uses Sonnet. The Critic uses Grok 4.7 on the xAI Responses API. Extraction
+# and review run at temperature 0.
+#
+# Prices are USD per million tokens, used only by the per-run cost meter.
+# Checked 2026-11-25 against Anthropic's pricing page
+# (https://platform.claude.com/docs/en/about-claude/pricing): Opus 5.5 is
+# $4 input / $20 output, Sonnet 5.5 is $2 / $10. xAI's pricing page
+# (https://docs.x.ai/developers/pricing, last updated 2026-10-10): grok-4.7
+# is $2 / $6 below 200k prompt tokens. Base rates are used; cache discounts
+# and batch pricing are ignored, so the estimate errs high. Update these
+# when a model id or a provider price changes.
+#
+# supports_temperature = false on the Claude entries: on 2026-11-25 the
+# Messages API returned HTTP 400 "`temperature` is deprecated for this model"
+# for both claude-opus-5-5 and claude-sonnet-5-5, so the client omits the
+# field and those roles run at the provider default. temperature = 0.0 stays
+# as the stated intent. For those roles determinism rests on the frozen,
+# hashed plan, the logged outputs, and code-side governance, not sampling.
+# The run's `models` event lists them as no_temperature_roles. Grok 4.7
+# accepts temperature, so the Critic still runs at 0. The key defaults true.
+#
+# effort sets how hard each model thinks: depth and cost, not randomness.
+# Decided 2026-11-25: high for the Researcher and Synthesizer, medium for the
+# Extractor-Evaluator (it makes the most calls). Anthropic sends it as
+# output_config.effort, valid low | medium | high | xhigh | max
+# (https://platform.claude.com/docs/en/build-with-claude/effort). xAI sends
+# it as reasoning.effort on the Responses API, valid low | medium | high |
+# xhigh, no max (https://docs.x.ai/developers/model-capabilities/text/reasoning).
+# The Critic is set to high, the grok-4.7 default, so the log names it. Leave
+# effort out to use the provider default. Values are checked at load.
+#
+# request_timeout_seconds is the socket timeout for one model call (connect
+# and each read). The first live run on 2026-11-25 timed out at the old
+# 30-second transport default: Opus 5.5 at high effort, with up to 16000
+# output tokens, thinks before the first byte comes back. 300 seconds gives
+# room for that; OpenAlex and Zotero keep 30 seconds. One call can run up to
+# this long after the wall-clock check that let it start, so the 1800-second
+# budget can be passed by at most one timeout. A timeout is not retried.
+#
+# structured_output sends each JSON task's schema (derived from the pydantic
+# models in krios/shuriken/agents/schemas.py and schema.py) so the provider
+# can only return bare JSON. On the 2026-11-25 smoke, Opus 5.5 wrapped valid
+# JSON in a ```json fence, which the strict parser rejects by design; the
+# parser is unchanged. Anthropic: output_config.format
+# (https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
+# xAI Responses API: text.format with strict = true
+# (https://docs.x.ai/developers/model-capabilities/text/structured-outputs).
+# Default true; false sends no schema and relies on the prompt alone.
+provisional = false
+
+[models.researcher]
+provider = "anthropic"
+family = "anthropic"
+model = "claude-opus-5-5"
+temperature = 0.0
+supports_temperature = false
+effort = "high"
+request_timeout_seconds = 300
+structured_output = true
+input_usd_per_mtok = 4.0
+output_usd_per_mtok = 20.0
+
+[models.synthesizer]
+provider = "anthropic"
+family = "anthropic"
+model = "claude-opus-5-5"
+temperature = 0.0
+supports_temperature = false
+effort = "high"
+request_timeout_seconds = 300
+structured_output = true
+input_usd_per_mtok = 4.0
+output_usd_per_mtok = 20.0
+
+[models.extractor_evaluator]
+provider = "anthropic"
+family = "anthropic"
+model = "claude-sonnet-5-5"
+temperature = 0.0
+supports_temperature = false
+effort = "medium"
+request_timeout_seconds = 300
+structured_output = true
+input_usd_per_mtok = 2.0
+output_usd_per_mtok = 10.0
+
+[models.critic]
+provider = "xai"
+family = "xai"
+model = "grok-4.7"
+api_base = "https://api.x.ai/v1"
+temperature = 0.0
+effort = "high"
+request_timeout_seconds = 300
+structured_output = true
+input_usd_per_mtok = 2.0
+output_usd_per_mtok = 6.0
+
+[retrieval]
+# OpenAlex polite-pool contact. Empty means unset: OpenAlex does not load
+# until OPENALEX_MAILTO or --openalex-mailto supplies an address. The
+# environment variable overrides this value, and the CLI flag overrides both.
+# Do not commit a real address. See config/openalex.example.toml.
+# Zotero credentials are ZOTERO_API_KEY and ZOTERO_LIBRARY_ID.
+provisional = false
+openalex_api_base = "https://api.openalex.org"
+zotero_api_base = "https://api.zotero.org"
+openalex_mailto = ""
+# block refuses approval when the frozen plan names an adapter that did not
+# load. warn records the gap and leaves those queries skipped.
+missing_adapter = "block"
+
+[chunking]
+# Token counts are whitespace-separated words. That is a stable stand-in for
+# a model tokenizer, and it keeps chunking deterministic in tests.
+provisional = false
+min_tokens = 300
+max_tokens = 500
+overlap_tokens = 50
+top_k = 5
+
+[embeddings]
+# The deterministic embedder is the offline default. Set provider to
+# "sentence-transformers" to plug in the local model named below. Tests stay
+# on the deterministic embedder and do not download a model.
+provisional = true
+provider = "deterministic"
+model = "sentence-transformers/all-MiniLM-L6-v2"
+dimension = 32
+
+[extraction]
+provisional = false
+max_concurrency = 4
