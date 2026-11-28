@@ -25,6 +25,23 @@ further research, synthesis, reporting, and submission tools. The Python package
 > perfect memory recall, which mirrors the platform's structured provenance
 > memory.
 
+## Problem and who it's for
+
+AI research summaries are fluent whether or not the evidence behind them is
+sound. A reader usually cannot tell which sentence rests on three independent
+peer-reviewed studies and which rests on one abstract, whether a retracted paper
+slipped in, or whether the model quietly smoothed over a contradiction.
+
+KRIOS Shuriken is for analysts, researchers, and governance reviewers who need
+**cited, auditable findings**: every claim traces to an excerpt and a locator,
+weak evidence is graded and flagged instead of hidden, conflicts and thin
+evidence go to a human, and the run leaves a log that can be replayed. It is a
+research assistant that shows its work, not an answer engine.
+
+See how it was tested in [`docs/evaluation.md`](docs/evaluation.md) (a golden
+set of ten runs, scored against expectations written before each run) and read
+real outputs in [`examples/`](examples/README.md).
+
 ## Shuriken
 
 <picture>
@@ -119,12 +136,16 @@ src/krios/                      KRIOS platform
       search.py                 search interface (abstract)
       retrieve.py               retrieval interface (abstract)
 tests/                          store, sufficiency, output style, policy, guardrails, G01–G24, P2–P4
-examples/synthetic-recall/     mock fixtures, scripts, and a question that reaches a report
+examples/
+  synthetic-recall/             mock fixtures, scripts, and a question that reaches a report
+  reports/                      nine sample reports from live-model runs, indexed in examples/README.md
 docs/
   design.md                     design summary, including what P1 through P4 implement
   runbook.md                    environment, secrets, tests, and mock and live question runs
   testing.md                    test catalog, CI records, and release snapshots
   jackline.md                   the Jackline: KRIOS platform governance discipline
+  evaluation.md                 evaluation criteria, golden-set scorecard, and findings
+  evaluation/                   charts for the scorecard
   security/
     maestro-threat-mapping.md   MAESTRO threat mapping and hardening roadmap (v1.2.0)
 ```
@@ -271,9 +292,13 @@ types; that choice is still open.
   framework, threat by threat, against v1.2.0. Its remaining Partial and Gap
   items form the hardening roadmap. The MAESTRO layer tags in
   [`docs/testing.md`](docs/testing.md) are a reading aid, not the mapping.
-- **Golden set and seeded attacks.** The P5 golden set (E1 through E10) and
-  the seeded-attack cases SA-01 through SA-15 are not in this repository.
-  See [Known gaps](docs/testing.md#known-gaps--planned-tests).
+- **Golden set.** A first golden set of ten runs (E1 through E7 and a
+  calibration case, with two reruns) is scored in
+  [`docs/evaluation.md`](docs/evaluation.md), with
+  [sample reports](examples/README.md). Its fixtures and run harness are not
+  in this repository, and the planned P5 cases E8 through E10 are not run yet.
+- **Seeded attacks.** The seeded-attack cases SA-01 through SA-15 are not in
+  this repository. See [Known gaps](docs/testing.md#known-gaps--planned-tests).
 
 ## Releases
 
@@ -287,8 +312,10 @@ with the test and coverage reports from CI attached. See
 
 The `docs/` folder holds the [design summary](docs/design.md), the
 [runbook](docs/runbook.md), the [test catalog](docs/testing.md), the
-[Jackline](docs/jackline.md) governance discipline, and the
-[MAESTRO threat mapping](docs/security/maestro-threat-mapping.md).
+[Jackline](docs/jackline.md) governance discipline, the
+[MAESTRO threat mapping](docs/security/maestro-threat-mapping.md), and the
+[evaluation](docs/evaluation.md) with its golden-set scorecard. Sample reports
+are in [`examples/`](examples/README.md).
 A documentation site, built from `docs/` and published with GitHub Pages, is
 planned and will cover how to run Shuriken, each component, and future releases.
 
