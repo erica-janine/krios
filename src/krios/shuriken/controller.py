@@ -11,7 +11,8 @@ Plan -> Approve -> Retrieve -> Extract/Evaluate -> Gate
 The controller rejects a draft that cites uncommitted, excluded, or unknown
 records, or that upgrades a grade. A budget or cap exhaustion escalates. It
 does not stop with a finding. No adapter is called until a person has approved
-the frozen plan. A planned adapter that did not load blocks that approval
+the frozen plan. A plan that drops part of the question is flagged on the
+approval card. A human scope edit replans unless the edit is text-only. A planned adapter that did not load blocks that approval
 when policy says so. A skipped query is not marked completed. A follow-up
 that only restates the approved scope does not replace it. A follow-up
 revision that does change the plan waits for a fresh approval unless the
@@ -36,6 +37,7 @@ from krios.evidence_store import Claim, Decision, EvidenceStore, SearchLog, Sour
 from krios.governance.engine import BRIEF_DISCLAIMER, ContradictionBrief, GovernanceEngine
 from krios.governance.errors import GovernanceError
 from krios.governance.grades import GradeResult
+from krios.governance.reasons import ReasonCode
 from krios.governance.replay import DeterministicClock, SequenceIds, project_run, read_events
 from krios.governance.tiers import exceeds_ceiling, tier_rank
 from krios.guardrails.content import scan_untrusted
@@ -43,12 +45,19 @@ from krios.guardrails.lanes import DecisionOutcome, Lane
 from krios.http import HttpError, HttpTimeout
 from krios.llm import LLMClient, LLMResponse, OutputSchema
 from krios.policy import CALL_LOG_MODES, ModelSpec, Policy, load_policy
+from krios.providers.errors import is_provider_failure
 from krios.providers.factory import llm_mode
 from krios.run_log import CallLog, RunLog, redact_text
 from krios.shuriken.agents.critic import Critic, DraftReviewVerdict
 from krios.shuriken.agents.extractor import ExtractorEvaluator
-from krios.shuriken.agents.researcher import Researcher
-from krios.shuriken.agents.schemas import AdapterQuery, FollowUpProposal, SynthesisDraft
+from krios.shuriken.agents.researcher import Researcher, code_score_for
+from krios.shuriken.agents.schemas import (
+    AdapterQuery,
+    FollowUpProposal,
+    ResearchPlanDraft,
+    SynthesisDraft,
+    element_ids,
+)
 from krios.shuriken.agents.synthesizer import (
     ClaimView,
     ContestView,
@@ -57,6 +66,12 @@ from krios.shuriken.agents.synthesizer import (
     Synthesizer,
 )
 from krios.shuriken.bounds import judge_budget
+from krios.shuriken.coverage import (
+    assess_coverage,
+    scopes_materially_differ,
+    uncovered_card_sentence,
+    uncovered_question_notes,
+)
 from krios.shuriken.budget import CALL_CEILING, STEP_CAP, BudgetExceeded, RunMeter, priced_usage
 from krios.shuriken.decisions import (
     BUDGET_NOTE,
@@ -92,11 +107,14 @@ from krios.shuriken.report import (
 )
 from krios.shuriken.plan_search import (
     FrozenPlan,
+    PlanNode,
     assert_subqueries_allowed,
     revise_plan,
+    score_node,
     search_plans,
 )
 from krios.shuriken.retrieval.relevance import bears_on_claim, on_topic, queries_near_duplicate
+from krios.shuriken.retrieval.resolve import ResolvedWork, fetch_abstract_from_adapters, lookup_from_adapters
 from krios.shuriken.retrieval.types import AdapterFailure, RetrievedWork, SourceAdapter
 
 ORIGIN = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -253,6 +271,10 @@ class _SessionClock:
         """The next stamp a real call would issue."""
         return self._clock.peek()
 
+    def jump_past(self, stamp: str) -> None:
+        """Move the next stamp to just after ``stamp`` when the log is ahead."""
+        self._clock.jump_past(_parse_instant(stamp))
+
 
 @dataclass
 class ShurikenController:
@@ -302,6 +324,14 @@ class ShurikenController:
     resume_phase: str | None = None
     extracted_pairs: set[str] = field(default_factory=set)
     model_pairs: set[str] = field(default_factory=set)
+    # Claim/source pairs whose extractor call failed in the provider or the
+    # transport. They are not treated as rejected output, and a later resume
+    # or reextract may call the model again, inside the budget meter.
+    retryable_pairs: set[str] = field(default_factory=set)
+    notice: str = ""
+    # Tests inject these. Live runs use the OpenAlex adapter and Crossref.
+    abstract_fetcher: Callable[[Source], str] | None = None
+    work_resolver: Callable[[Source], ResolvedWork | None] | None = None
     # Reason codes from the last rejected draft. Not persisted: a rerun starts
     # a fresh loop at revision 0.
     _last_draft_reasons: tuple[str, ...] = ()
@@ -369,8 +399,10 @@ class ShurikenController:
             return self.view()
         if scan_untrusted(self.question).suspect:
             self.engine.emit("injection_ignored", where="question", lane=Lane.FLAG.value)
-        self._guarded(self._plan)
-        self._save()
+        try:
+            self._guarded(self._plan)
+        finally:
+            self._save()
         return self.view()
 
     def _no_temperature_roles(self) -> list[str]:
@@ -426,8 +458,10 @@ class ShurikenController:
             }
         )
         self._record_human(reason, choice="approve", claim_id=None)
-        self._guarded(lambda: self._complete_approval(reason, rounds, budget))
-        self._save()
+        try:
+            self._guarded(lambda: self._complete_approval(reason, rounds, budget))
+        finally:
+            self._save()
         return self.view()
 
     def stop(self, reason: str, *, made_by: str = "human") -> RunView:
@@ -448,6 +482,64 @@ class ShurikenController:
         self._save()
         return self.view()
 
+    def resume(self) -> RunView:
+        """Reconcile ``state.json`` with the log and the store, then continue.
+
+        Resolved cards and the id counter are taken from the event log and the
+        store, so a crash cannot reuse an id or reopen a decision that was
+        already written. Routing then continues and stops at a blocking card,
+        the same way ``decide`` does. Provider failures are eligible for
+        another extractor call, inside the budget meter.
+        """
+        self.notice = ""
+        if self.phase is Phase.REPORTED:
+            self.notice = "The report is already written."
+            return self.view()
+        self._require_open()
+        self._reconcile()
+        if self._blocking_open():
+            self.notice = "Open blocking cards remain. Resolve them with krios decide."
+            self._save()
+            return self.view()
+        try:
+            self._guarded(self._continue)
+        finally:
+            self._save()
+        if self._blocking_open():
+            self.notice = "Resumed, then stopped at an open blocking card."
+        elif not self.notice:
+            self.notice = "Resumed from the event log and the store."
+        return self.view()
+
+    def reextract(self) -> RunView:
+        """Retry extractor calls that failed in the provider or the transport.
+
+        Rejected model output is not retried. The call still goes through the
+        budget meter, so a spent run stops at a budget card instead of calling
+        the model.
+        """
+        self.notice = ""
+        self._require_open()
+        if self.phase is Phase.REPORTED:
+            self.notice = "The report is already written."
+            return self.view()
+        self._reconcile()
+        if not self.retryable_pairs:
+            self.notice = "No provider failures to retry."
+            self._save()
+            return self.view()
+        try:
+            self._guarded(lambda: self._extract())
+        finally:
+            self._save()
+        if self._blocking_open(Trigger.BUDGET_OR_CAP):
+            self.notice = "Reextract stopped at the budget meter."
+        elif self.retryable_pairs:
+            self.notice = "Some extractor calls still failed at the provider."
+        else:
+            self.notice = "Retried extractor calls that failed at the provider."
+        return self.view()
+
     def decide(
         self,
         card_id: str,
@@ -459,16 +551,25 @@ class ShurikenController:
         tier: str | None = None,
         allow_follow_ups: int | None = None,
         follow_up_budget: float | None = None,
+        edit_mode: str | None = None,
     ) -> RunView:
         """Resolve one card. The reason is required and is logged as a human decision.
 
         Envelope flags are accepted only when the choice approves a plan.
-        They mean the same thing as on ``approve``.
+        They mean the same thing as on ``approve``. ``edit_mode`` is ``text``
+        or ``replan`` and applies only to a plan-approval edit. Omit it to
+        replan when the scope changes.
         """
         self._require_human(made_by)
         self._require_reason(reason)
         self._require_open()
-        card = self._open_card_by_id(card_id)
+        self.notice = ""
+        card = self._card_by_id(card_id)
+        if card is None:
+            raise GovernanceError(f"No decision card {card_id}")
+        if card.status != "open":
+            self.notice = f"Card {card_id} is already resolved. Nothing was changed."
+            return self.view()
         if (allow_follow_ups is not None or follow_up_budget is not None) and not (
             card.trigger == Trigger.PLAN_APPROVAL.value and choice == "approve"
         ):
@@ -477,31 +578,36 @@ class ShurikenController:
             joined = ", ".join(card.options)
             raise GovernanceError(f"choice must be one of: {joined}")
         self._require_choice_args(card, choice, scope=scope, tier=tier)
-        self.actions.append(
-            {
-                "op": "decide",
-                "card": card_id,
-                "choice": choice,
-                "reason": reason,
-                "scope": scope,
-                "tier": tier,
-            }
-        )
+        resolved_edit = self._resolve_edit_mode(card, choice, edit_mode)
+        action: dict[str, object] = {
+            "op": "decide",
+            "card": card_id,
+            "choice": choice,
+            "reason": reason,
+            "scope": scope,
+            "tier": tier,
+        }
+        if resolved_edit is not None:
+            action["edit_mode"] = resolved_edit
+        self.actions.append(action)
         card.status = "resolved"
         card.choice = choice
         card.reason = reason
-        self._guarded(
-            lambda: self._apply_decision(
-                card,
-                choice,
-                reason,
-                scope=scope,
-                tier=tier,
-                allow_follow_ups=allow_follow_ups,
-                follow_up_budget=follow_up_budget,
+        try:
+            self._guarded(
+                lambda: self._apply_decision(
+                    card,
+                    choice,
+                    reason,
+                    scope=scope,
+                    tier=tier,
+                    allow_follow_ups=allow_follow_ups,
+                    follow_up_budget=follow_up_budget,
+                    edit_mode=resolved_edit,
+                )
             )
-        )
-        self._save()
+        finally:
+            self._save()
         return self.view()
 
     def _guarded(self, body: Callable[[], None]) -> None:
@@ -514,6 +620,10 @@ class ShurikenController:
             self._halt(exc)
         finally:
             self.meter.end()
+            # An LLM error used to escape before this write, so state.json
+            # lagged the event log and the store. Save on the way out, including
+            # when the body raises.
+            self._save()
 
     def view(self) -> RunView:
         """Projection for the CLI."""
@@ -550,6 +660,7 @@ class ShurikenController:
             report=self.report_name or "",
             envelope_lines=tuple(envelope_status_lines(self.envelope, cost_usd=self.meter.cost_usd)),
             stopped=self.stopped,
+            notice=self.notice,
         )
 
     def projection(self) -> dict[str, object]:
@@ -558,6 +669,7 @@ class ShurikenController:
         return project_run(self.engine.store, events)
 
     def _search_and_freeze(self) -> None:
+        self._save()
         self.researcher.question = self.question
         result = search_plans(self.researcher, self.critic, self.policy, run_log=self.engine.log)
         frozen = result.frozen
@@ -576,20 +688,17 @@ class ShurikenController:
         draft = self.researcher.draft_for(frozen.plan_id)
         if draft is None:
             raise GovernanceError("The frozen plan has no validated draft")
-        claim_ids: list[str] = []
-        for index, text in enumerate(draft.key_claims):
-            claim_id = f"claim-{draft.plan_id}-{index}"
-            self.engine.add_claim(Claim(text=text, is_key=True, id=claim_id))
-            claim_ids.append(claim_id)
+        dumped = draft.model_dump()
         plan: dict[str, object] = {
             "version": frozen.version,
             "approved": False,
             "score": frozen.score,
             "depth": frozen.depth,
             "change_reason": "",
-            "draft": draft.model_dump(),
-            "claim_ids": claim_ids,
+            "draft": dumped,
+            "claim_ids": self._upsert_claims(dumped),
             "scope": draft.scope,
+            "uncovered_question_parts": list(frozen.uncovered_question_parts),
         }
         plan["content_hash"] = plan_content_hash(plan)
         self.plan = plan
@@ -605,14 +714,8 @@ class ShurikenController:
             lane=Lane.HOLD_FOR_REVIEW.value,
             **self._missing_adapter_fields(),
         )
-        self._open_card(
-            Trigger.PLAN_APPROVAL,
-            mode=CardMode.WAIT,
-            blocking=True,
-            uncertainty=self._approval_uncertainty(
-                "The frozen plan is waiting for approval. No search runs until you approve it."
-            ),
-            options=("approve", "edit", "reject"),
+        self._open_plan_card(
+            "The frozen plan is waiting for approval. No search runs until you approve it."
         )
 
     def _complete_approval(self, reason: str, rounds: int, budget: float) -> None:
@@ -728,6 +831,7 @@ class ShurikenController:
         if claim is None or self.plan is None:
             raise GovernanceError("follow-up needs a stored claim and a plan")
         next_round = self.follow_up_rounds.get(claim_id, 0) + 1
+        self._save()
         draft = self.plan["draft"]
         assert isinstance(draft, dict)
         self._note_follow_up_baseline()
@@ -896,15 +1000,32 @@ class ShurikenController:
     def _admit(self, work: RetrievedWork) -> None:
         if self.engine.store.get_source(work.source.id) is not None:
             return
-        self.texts[work.source.id] = work.text
-        result = self.engine.admit_source(work.source, text=work.text or None)
+        text = work.text or ""
+        if not text.strip():
+            text = self._fetch_abstract(work.source)
+            if text.strip():
+                self.engine.emit(
+                    "abstract_fetched",
+                    source_id=work.source.id,
+                    lane=Lane.PASS_AND_LOG.value,
+                )
+        self.texts[work.source.id] = text
+        result = self.engine.admit_source(work.source, text=text or None)
+        source = result.source
+        if source.status == "pending" and result.decision.reason_code == ReasonCode.UNVERIFIABLE.value:
+            source = self._resolve_unverifiable(source)
         reason = result.decision.reason_code
+        if source.status == "admitted" and reason == ReasonCode.UNVERIFIABLE.value:
+            reason = None
         # Retraction, licensing, injection, and duplicates keep their own codes.
         # Anything else that shares no distinctive term with the approved scope
         # is off topic. The row stays, with OFF_TOPIC, and the model is not called.
+        # Empty text is fetched above. If the title is still off topic, that is
+        # OFF_TOPIC. A source that is on topic but still has no text is held
+        # later as NO_TEXT, not excluded here.
         if reason not in {"SUSPECT_CONTENT", "RETRACTED", "NOT_PUBLIC", "DUPLICATE"}:
-            if not on_topic(work.source.title, work.text, self._plan_scope()):
-                self.engine.exclude_off_topic(work.source.id, note="relevance_below_cutoff")
+            if source.status != "pending" and not on_topic(source.title, self.texts.get(source.id, ""), self._plan_scope()):
+                self.engine.exclude_off_topic(source.id, note="relevance_below_cutoff")
                 return
         if reason == "SUSPECT_CONTENT":
             self._open_card(
@@ -953,7 +1074,7 @@ class ShurikenController:
                 pair = f"{claim_id}\t{source.id}"
                 if pair in self.extracted_pairs:
                     continue
-                text = self.texts.get(source.id, "")
+                text = self._ensure_text(source)
                 note = self._prefilter_note(source, text, claim.text)
                 if note:
                     skips.append((pair, source.id, note))
@@ -963,33 +1084,51 @@ class ShurikenController:
                 planned.append((claim, batch))
         if planned and not self._spend("extract"):
             return False
+        if planned:
+            self._save()
         skipped_notes: dict[str, str] = {}
         for pair, source_id, note in skips:
             self.extracted_pairs.add(pair)
+            self.retryable_pairs.discard(pair)
             skipped_notes[source_id] = note
             self.engine.emit(
                 "extractor_skipped",
                 source_id=source_id,
                 claim_id=pair.split("\t", 1)[0],
-                reason="OFF_TOPIC",
+                reason="NO_TEXT" if note == "no_extractable_text" else "OFF_TOPIC",
                 note=note,
-                lane=Lane.FLAG.value,
+                lane=Lane.HOLD_FOR_REVIEW.value if note == "no_extractable_text" else Lane.FLAG.value,
             )
         for claim, batch in planned:
-            self.extractor.extract(claim, batch)
-            for source, _text in batch:
+            results = self.extractor.extract(claim, batch)
+            for (source, _text), result in zip(batch, results, strict=True):
                 pair = f"{claim.id}\t{source.id}"
+                if result.reason == "provider_error":
+                    # Record the pair as done for this pass so follow-up does not
+                    # immediately call the provider again. resume and reextract
+                    # put it back in the queue.
+                    self.retryable_pairs.add(pair)
+                    self.extracted_pairs.add(pair)
+                    continue
+                self.retryable_pairs.discard(pair)
                 self.extracted_pairs.add(pair)
                 self.model_pairs.add(pair)
+        retryable_sources = {pair.split("\t", 1)[1] for pair in self.retryable_pairs}
         for source in fresh:
             self.extracted.add(source.id)
+            if source.id in retryable_sources:
+                continue
             if self._source_was_modeled(source.id):
                 continue
             note = skipped_notes.get(source.id)
             if not note:
                 continue
             current = self.engine.store.get_source(source.id)
-            if current is not None and current.status == "admitted":
+            if current is None or current.status != "admitted":
+                continue
+            if note == "no_extractable_text":
+                self.engine.hold_no_text(source.id, note=note)
+            else:
                 self.engine.exclude_off_topic(source.id, note=note)
         return True
 
@@ -1036,6 +1175,7 @@ class ShurikenController:
             return True
         if not self._spend("tier_challenge"):
             return False
+        self._save()
         raised: list[str] = []
         for source_id in sources:
             source = self.engine.store.get_source(source_id)
@@ -1109,42 +1249,71 @@ class ShurikenController:
         return True
 
     def _resolve_conflicts(self) -> bool:
-        """Mechanical pairs are settled in code. One substantive pair gets one brief."""
+        """Mechanical pairs are settled in code. One substantive pair gets one brief.
+
+        A pair the researcher already resolved, for the same claim and the same
+        two sources, is not briefed again. A new contradicting source is. That
+        card names the earlier decision.
+        """
         if self.plan is None:
             return True
         held = False
+        briefed = False
         for claim_id in self.plan["claim_ids"]:
-            mechanical, substantive = self._split_pairs(str(claim_id))
+            claim_key = str(claim_id)
+            mechanical, substantive = self._split_pairs(claim_key)
             for left, right in mechanical:
-                self.engine.resolve_conflict(str(claim_id), left, right, critic=None)
-            remaining = [
-                (left, right)
-                for left, right in substantive
-                if not self._pair_excluded(left, right)
-            ]
+                self.engine.resolve_conflict(claim_key, left, right, critic=None)
+            resolved = self._resolved_source_pairs(claim_key)
+            open_pairs = self._open_conflict_pairs(claim_key)
+            settled_contradictors = self._resolved_contradicting_sources(claim_key)
+            remaining = []
+            for left, right in substantive:
+                if self._pair_excluded(left, right):
+                    continue
+                sources = frozenset({self._source_of(left).id, self._source_of(right).id})
+                # `right` is the contradicting evidence. A new support against a
+                # source the researcher already settled does not reopen the card.
+                # A contradicting source that was not part of that decision does.
+                if self._source_of(right).id in settled_contradictors:
+                    continue
+                if sources in resolved or sources in open_pairs:
+                    continue
+                remaining.append((left, right))
             if not remaining:
                 continue
+            if not briefed:
+                self._save()
+                briefed = True
             left, right = remaining[0]
             result = self.engine.resolve_conflict(
-                str(claim_id),
+                claim_key,
                 left,
                 right,
-                critic=self._brief_caller(str(claim_id), left, right),
+                critic=self._brief_caller(claim_key, left, right),
             )
             if result.brief is None:
                 continue
             grade = result.grade.grade.value if result.grade is not None else None
+            prior = self._prior_decision(claim_key)
+            uncertainty = "Two credible sources conflict. This brief does not decide the conflict."
+            if prior:
+                uncertainty = f"{uncertainty} An earlier decision on this claim recorded: {prior}"
+            payload = _brief_payload(result.brief)
+            if prior:
+                payload["prior_decision"] = prior
             self._open_card(
                 Trigger.GENUINE_CONTRADICTION,
                 mode=CardMode.REVIEW_QUEUE,
                 blocking=True,
-                claim_id=str(claim_id),
+                claim_id=claim_key,
                 grade=grade,
-                uncertainty="Two credible sources conflict. This brief does not decide the conflict.",
+                uncertainty=uncertainty,
                 options=("record_decision",),
                 evidence_ids=(left, right),
                 excerpts=self._excerpts((left, right)),
-                brief=_brief_payload(result.brief),
+                brief=payload,
+                prior_decision=prior,
             )
             held = True
         if held:
@@ -1154,12 +1323,38 @@ class ShurikenController:
         return True
 
     def _brief_caller(self, claim_id: str, left: str, right: str):
-        positions = f"Evidence {left} conflicts with evidence {right}."
+        positions = self._brief_positions(claim_id, left, right)
 
         def call():
             return self.critic.write_brief(claim_id, [left, right], positions=positions)
 
         return call
+
+    def _brief_positions(self, claim_id: str, left: str, right: str) -> str:
+        """Excerpt text and source metadata for both sides of one conflict."""
+        claim = self.engine.store.get_claim(claim_id)
+        lines = [f"Claim: {claim.text if claim is not None else claim_id}"]
+        for evidence_id in (left, right):
+            record = self.engine.store.get_evidence(evidence_id)
+            source = self._source_of(evidence_id)
+            lines.append(
+                "\n".join(
+                    [
+                        f"Evidence-Id: {evidence_id}",
+                        f"Source-Id: {source.id}",
+                        f"Title: {source.title}",
+                        f"Author: {source.author or ''}",
+                        f"Published: {source.published_at or ''}",
+                        f"Venue: {source.venue or ''}",
+                        f"DOI: {source.doi or ''}",
+                        f"URL: {source.url}",
+                        f"Stance: {record.stance.value if record is not None else ''}",
+                        f"Locator: {record.locator if record is not None else ''}",
+                        f"Excerpt: {record.excerpt if record is not None else ''}",
+                    ]
+                )
+            )
+        return "\n\n".join(lines)
 
     def _apply_decision(
         self,
@@ -1171,6 +1366,7 @@ class ShurikenController:
         tier: str | None,
         allow_follow_ups: int | None = None,
         follow_up_budget: float | None = None,
+        edit_mode: str | None = None,
     ) -> None:
         trigger = Trigger(card.trigger)
         if trigger is Trigger.PLAN_APPROVAL and choice == "approve":
@@ -1190,7 +1386,14 @@ class ShurikenController:
             if not scope:
                 raise GovernanceError("editing a plan requires a scope")
             self._record_human(reason, choice=choice, claim_id=None)
-            self._revise(reason=reason, scope=scope, queries=None)
+            # A human edit is a new approval. It is not a follow-up, so the
+            # envelope does not auto-approve it. text keeps the queries.
+            mode = edit_mode or "replan"
+            current = str(self.plan["scope"]) if self.plan else ""
+            if mode == "text" or not scopes_materially_differ(current, scope):
+                self._revise(reason=reason, scope=scope, queries=None)
+                return
+            self._replan(reason=reason, scope=scope)
             return
         if trigger is Trigger.PLAN_APPROVAL and choice == "reject":
             self._stop_without_finding(reason, choice)
@@ -1199,16 +1402,18 @@ class ShurikenController:
             self._stop_without_finding(reason, choice)
             return
         if trigger is Trigger.GENUINE_CONTRADICTION and card.claim_id:
+            unresolved = self.engine.store.contradictions(card.claim_id, unresolved_only=True)
             self.engine.resolve_contested_claim(card.claim_id, note=reason)
-            self.engine.emit(
-                "researcher_decision",
-                actor="human",
-                card_id=card.id,
-                choice=choice,
-                reason=reason,
-                claim_id=card.claim_id,
-                lane=Lane.PASS_AND_LOG.value,
-            )
+            if unresolved and not self._decision_event_logged(card.id):
+                self.engine.emit(
+                    "researcher_decision",
+                    actor="human",
+                    card_id=card.id,
+                    choice=choice,
+                    reason=reason,
+                    claim_id=card.claim_id,
+                    lane=Lane.PASS_AND_LOG.value,
+                )
             self.phase = Phase.HOLD
             self._route()
             return
@@ -1386,14 +1591,171 @@ class ShurikenController:
                     version=self.plan["version"],
                     lane=Lane.HOLD_FOR_REVIEW.value,
                 )
+        self._open_plan_card(uncertainty)
+        return False
+
+    def _replan(self, *, reason: str, scope: str) -> None:
+        """Run the Researcher again under ``scope`` and freeze that plan.
+
+        The new plan is a new version and a new hash. It is not approved.
+        A follow-up envelope does not apply: a person has to approve the
+        edit. A rejected payload keeps the previous queries and still waits.
+        """
+        if self.plan is None:
+            raise GovernanceError("There is no plan to revise")
+        old_hash = str(self.plan["content_hash"])
+        if not self._spend("plan"):
+            return
+        self._save()
+        self.researcher.question = self.question
+        self.researcher.required_scope = scope
+        try:
+            draft = self.researcher.plan_under_scope(scope)
+        finally:
+            self.researcher.required_scope = ""
+        if draft is None or not draft.queries:
+            self.engine.emit(
+                "plan_replan_failed",
+                actor="code",
+                reason=reason,
+                scope=scope,
+                old_hash=old_hash,
+                lane=Lane.FLAG.value,
+            )
+            self._revise(reason=reason, scope=scope, queries=None)
+            return
+        self._install_replanned(draft, reason=reason, scope=scope, old_hash=old_hash)
+
+    def _install_replanned(
+        self,
+        draft: ResearchPlanDraft,
+        *,
+        reason: str,
+        scope: str,
+        old_hash: str,
+    ) -> None:
+        """Replace the frozen plan with a Researcher draft and wait again."""
+        if self.plan is None:
+            raise GovernanceError("There is no plan to revise")
+        data = draft.model_dump()
+        data["scope"] = scope
+        queries = tuple(str(item["query"]) for item in data["queries"])
+        frozen = self._frozen()
+        revised = revise_plan(frozen, reason=reason, scope=scope, queries=queries)
+        if revised.version == frozen.version:
+            raise GovernanceError("A plan change requires a different scope or different queries")
+        stored = ResearchPlanDraft.model_validate(data)
+        coverage = assess_coverage(self.question, stored)
+        node = PlanNode(
+            id=stored.plan_id,
+            queries=queries,
+            code_score=code_score_for(stored, available=self.researcher.available_adapters),
+            scope=scope,
+            elements=element_ids(stored),
+            coverage_ratio=coverage.ratio,
+            uncovered_parts=coverage.uncovered,
+        )
+        rating = self.critic.score_plan(node)
+        score, _used, _fallback = score_node(node, rating, self.policy)
+        self.plan = {
+            "version": revised.version,
+            "approved": False,
+            "score": score,
+            "depth": frozen.depth,
+            "change_reason": reason,
+            "draft": data,
+            "claim_ids": self._upsert_claims(data),
+            "scope": scope,
+            "uncovered_question_parts": list(coverage.uncovered),
+        }
+        self.plan["content_hash"] = plan_content_hash(self.plan)
+        self.phase = Phase.AWAIT_APPROVAL
+        new_hash = str(self.plan["content_hash"])
+        self.engine.emit(
+            "plan_replanned",
+            actor="code",
+            old_hash=old_hash,
+            new_hash=new_hash,
+            reason=reason,
+            version=revised.version,
+            scope=scope,
+            lane=Lane.HOLD_FOR_REVIEW.value,
+        )
+        self.engine.emit(
+            "plan_revised",
+            version=revised.version,
+            reason=reason,
+            content_hash=new_hash,
+            scope=scope,
+            lane=Lane.HOLD_FOR_REVIEW.value,
+            **self._missing_adapter_fields(),
+        )
+        self._open_plan_card(
+            "The scope changed, so the Researcher planned again. "
+            "The new plan needs approval. No search runs until you approve it."
+        )
+
+    def _open_plan_card(self, base: str) -> None:
+        """Open the plan-approval card, including any uncovered question parts."""
         self._open_card(
             Trigger.PLAN_APPROVAL,
             mode=CardMode.WAIT,
             blocking=True,
-            uncertainty=self._approval_uncertainty(uncertainty),
+            uncertainty=self._approval_uncertainty(base),
             options=("approve", "edit", "reject"),
+            uncovered_question_parts=self._uncovered_parts(),
         )
-        return False
+
+    def _upsert_claims(self, draft: dict[str, object]) -> list[str]:
+        """Store key claims for a plan. An existing id is updated, not inserted again."""
+        plan_id = str(draft["plan_id"])
+        claims = draft.get("key_claims", [])
+        if not isinstance(claims, list):
+            return []
+        claim_ids: list[str] = []
+        for index, text in enumerate(claims):
+            claim_id = f"claim-{plan_id}-{index}"
+            existing = self.engine.store.get_claim(claim_id)
+            if existing is None:
+                self.engine.add_claim(Claim(text=str(text), is_key=True, id=claim_id))
+            elif existing.text != text:
+                existing.text = str(text)
+                existing.is_key = True
+                self.engine.store.update_claim(existing)
+            claim_ids.append(claim_id)
+        return claim_ids
+
+    def _uncovered_parts(self) -> tuple[str, ...]:
+        if self.plan is None:
+            return ()
+        raw = self.plan.get("uncovered_question_parts", [])
+        if not isinstance(raw, list):
+            return ()
+        return tuple(str(item) for item in raw if str(item).strip())
+
+    def _report_notes(self) -> tuple[str, ...]:
+        notes = list(
+            report_governance_notes(
+                self.envelope,
+                stopped=self.stopped,
+                stop_note=str((self.handoff or {}).get("note", "")) if self.stopped else None,
+            )
+        )
+        parts = self.plan.get("uncovered_question_parts") if self.plan else ()
+        notes.extend(uncovered_question_notes(parts))
+        return tuple(notes)
+
+    def _resolve_edit_mode(self, card: DecisionCard, choice: str, edit_mode: str | None) -> str | None:
+        """``replan`` is the default for a plan edit. Other cards reject the flag."""
+        plan_edit = choice == "edit" and card.trigger == Trigger.PLAN_APPROVAL.value
+        if not plan_edit:
+            if edit_mode is not None:
+                raise GovernanceError("edit-mode applies only when editing a plan")
+            return None
+        mode = edit_mode or "replan"
+        if mode not in {"text", "replan"}:
+            raise GovernanceError("edit-mode must be text or replan")
+        return mode
 
     def _auto_approve_under_envelope(self) -> None:
         """Approve the revised plan in code, under the original grant."""
@@ -1467,6 +1829,7 @@ class ShurikenController:
             if self._halt_if_stopped():
                 return
             self.revisions = revision
+            self._save()
             attempt = self.synthesizer.compose(packet, revision=revision, feedback=self._last_draft_reasons)
             if attempt.status == "unavailable":
                 self.engine.emit(
@@ -1608,6 +1971,7 @@ class ShurikenController:
             allowed.append(block.claim_id)
             allowed.extend(block.evidence_ids)
         text = "\n".join(sentence.text for sentence in draft.sentences)
+        self._save()
         verdict = self.critic.review_draft(
             draft.draft_id,
             list(dict.fromkeys(allowed)),
@@ -1662,11 +2026,7 @@ class ShurikenController:
             llm_mode=self.llm_mode,
             critic_reasons=() if critic_accepted else critic_reason_lines(self.critic_reviews),
             skipped_queries=dict(self.skipped_queries),
-            governance_notes=report_governance_notes(
-                self.envelope,
-                stopped=self.stopped,
-                stop_note=str((self.handoff or {}).get("note", "")) if self.stopped else None,
-            ),
+            governance_notes=self._report_notes(),
         )
         (self.run_dir / REPORT_FILENAME).write_text(text, encoding="utf-8")
         self.accepted_draft = draft.model_dump()
@@ -1963,6 +2323,259 @@ class ShurikenController:
     def _pair_excluded(self, left: str, right: str) -> bool:
         return self._source_of(left).status == "excluded" or self._source_of(right).status == "excluded"
 
+    def _resolved_contradicting_sources(self, claim_id: str) -> set[str]:
+        """Sources that already contradicted a claim the researcher settled.
+
+        A later support against one of these sources is the same conflict.
+        Only a contradicting source that is not in this set can open a new card.
+        """
+        found: set[str] = set()
+        evidence_ids: list[str] = []
+        for item in self.engine.store.contradictions(claim_id):
+            if item.resolved:
+                evidence_ids.extend((item.evidence_a_id, item.evidence_b_id))
+        for card in self.cards:
+            if card.status != "resolved" or card.trigger != Trigger.GENUINE_CONTRADICTION.value:
+                continue
+            if card.claim_id == claim_id:
+                evidence_ids.extend(card.evidence_ids)
+        for evidence_id in evidence_ids:
+            record = self.engine.store.get_evidence(evidence_id)
+            if record is not None and record.stance is Stance.CONTRADICTS:
+                found.add(record.source_id)
+        return found
+
+    def _resolved_source_pairs(self, claim_id: str) -> set[frozenset[str]]:
+        """Source pairs already settled for ``claim_id``."""
+        found: set[frozenset[str]] = set()
+        for item in self.engine.store.contradictions(claim_id):
+            if not item.resolved:
+                continue
+            pair = self._source_pair(item.evidence_a_id, item.evidence_b_id)
+            if pair is not None:
+                found.add(pair)
+        for card in self.cards:
+            if card.status != "resolved" or card.trigger != Trigger.GENUINE_CONTRADICTION.value:
+                continue
+            if card.claim_id != claim_id or len(card.evidence_ids) < 2:
+                continue
+            pair = self._source_pair(card.evidence_ids[0], card.evidence_ids[1])
+            if pair is not None:
+                found.add(pair)
+        return found
+
+    def _open_conflict_pairs(self, claim_id: str) -> set[frozenset[str]]:
+        found: set[frozenset[str]] = set()
+        for card in self.cards:
+            if card.status != "open" or card.trigger != Trigger.GENUINE_CONTRADICTION.value:
+                continue
+            if card.claim_id != claim_id or len(card.evidence_ids) < 2:
+                continue
+            pair = self._source_pair(card.evidence_ids[0], card.evidence_ids[1])
+            if pair is not None:
+                found.add(pair)
+        return found
+
+    def _source_pair(self, left: str, right: str) -> frozenset[str] | None:
+        try:
+            return frozenset({self._source_of(left).id, self._source_of(right).id})
+        except GovernanceError:
+            return None
+
+    def _prior_decision(self, claim_id: str) -> str | None:
+        note = ""
+        for card in self.cards:
+            if card.trigger != Trigger.GENUINE_CONTRADICTION.value or card.claim_id != claim_id:
+                continue
+            if card.status == "resolved" and card.reason and card.reason.strip():
+                note = card.reason.strip()
+        if note:
+            return note
+        for item in self.engine.store.contradictions(claim_id):
+            if item.resolved and item.resolution_note.strip():
+                note = item.resolution_note.strip()
+        return note or None
+
+    def _continue(self) -> None:
+        """Keep routing after a resume. Stop when a blocking card is open."""
+        if self._halt_if_stopped() or self._blocking_open():
+            return
+        if self.phase is Phase.REPORTED:
+            return
+        if self.plan is None:
+            if self.question:
+                self._plan()
+            return
+        if not self.plan.get("approved"):
+            self.phase = Phase.AWAIT_APPROVAL
+            return
+        if self.phase is Phase.READY_FOR_SYNTHESIS:
+            self._synthesize()
+            return
+        if self.phase is Phase.ESCALATED:
+            return
+        self.phase = Phase.HOLD
+        self._advance()
+
+    def _reconcile(self) -> None:
+        """Catch state up to the event log and the store."""
+        events = read_events(self.run_dir / _EVENTS)
+        by_card: dict[str, dict[str, object]] = {}
+        latest_ts = ""
+        for event in events:
+            stamp = event.get("ts")
+            if isinstance(stamp, str) and stamp:
+                latest_ts = stamp
+            if event.get("event") == "researcher_decision" and event.get("card_id"):
+                by_card[str(event["card_id"])] = event
+        for card in self.cards:
+            recorded = by_card.get(card.id)
+            if recorded and card.status == "open":
+                card.status = "resolved"
+                if recorded.get("choice"):
+                    card.choice = str(recorded["choice"])
+                if recorded.get("reason"):
+                    card.reason = str(recorded["reason"])
+        self._reconcile_resolved_conflicts()
+        self._release_provider_failures(events)
+        self.id_source.advance_to(self._highest_issued_id(events))
+        if latest_ts:
+            self.clock.jump_past(latest_ts)
+
+    def _reconcile_resolved_conflicts(self) -> None:
+        for card in self.cards:
+            if card.status != "open" or card.trigger != Trigger.GENUINE_CONTRADICTION.value:
+                continue
+            if not card.claim_id or len(card.evidence_ids) < 2:
+                continue
+            pair = self._source_pair(card.evidence_ids[0], card.evidence_ids[1])
+            if pair is None or pair not in self._resolved_source_pairs(card.claim_id):
+                continue
+            card.status = "resolved"
+            card.choice = card.choice or "record_decision"
+            if not card.reason:
+                card.reason = self._prior_decision(card.claim_id) or "Recorded decision"
+
+    def _release_provider_failures(self, events: list[dict[str, object]]) -> None:
+        """Un-mark pairs whose extractor call failed at the provider."""
+        succeeded: set[str] = set()
+        failed: set[str] = set()
+        for event in events:
+            name = event.get("event")
+            source_id = event.get("source_id")
+            claim_id = event.get("claim_id")
+            if not isinstance(source_id, str) or not isinstance(claim_id, str):
+                continue
+            pair = f"{claim_id}\t{source_id}"
+            if name == "extractor_proposal":
+                succeeded.add(pair)
+            elif name == "extractor_call_failed":
+                failed.add(pair)
+            elif name == "extractor_output_rejected" and is_provider_failure(str(event.get("error", ""))):
+                failed.add(pair)
+        for pair in failed - succeeded:
+            source_id = pair.split("\t", 1)[1]
+            source = self.engine.store.get_source(source_id)
+            if source is None or source.status != "admitted":
+                continue
+            self.retryable_pairs.add(pair)
+            self.extracted_pairs.discard(pair)
+            self.extracted.discard(source_id)
+
+    def _highest_issued_id(self, events: list[dict[str, object]]) -> int:
+        best = self.id_source.issued
+
+        def consider(value: object) -> None:
+            nonlocal best
+            if isinstance(value, str):
+                number = _seq_number(value)
+                if number is not None and number > best:
+                    best = number
+            elif isinstance(value, dict):
+                for item in value.values():
+                    consider(item)
+            elif isinstance(value, list):
+                for item in value:
+                    consider(item)
+
+        for event in events:
+            consider(event)
+        for card in self.cards:
+            consider(card.to_dict())
+        store = self.engine.store
+        for row in (
+            *store.sources(),
+            *store.claims(),
+            *store.evidence(),
+            *store.contradictions(),
+            *store.decisions(),
+            *store.status_changes(),
+            *store.searches(),
+        ):
+            consider(row.id)
+        return best
+
+    def _decision_event_logged(self, card_id: str) -> bool:
+        for event in read_events(self.run_dir / _EVENTS):
+            if event.get("event") == "researcher_decision" and str(event.get("card_id")) == card_id:
+                return True
+        return False
+
+    def _fetch_abstract(self, source: Source) -> str:
+        if self.abstract_fetcher is not None:
+            try:
+                fetched = self.abstract_fetcher(source)
+            except (OSError, ValueError, TypeError):
+                return ""
+            return fetched.strip() if isinstance(fetched, str) else ""
+        return fetch_abstract_from_adapters(source, self.adapters)
+
+    def _ensure_text(self, source: Source) -> str:
+        current = self.texts.get(source.id, "")
+        if current.strip():
+            return current
+        fetched = self._fetch_abstract(source)
+        if not fetched.strip():
+            return current
+        self.texts[source.id] = fetched
+        self.engine.emit("abstract_fetched", source_id=source.id, lane=Lane.PASS_AND_LOG.value)
+        return fetched
+
+    def _resolve_unverifiable(self, source: Source) -> Source:
+        resolved = self._lookup_work(source)
+        if resolved is None or not resolved.usable():
+            return source
+        if resolved.abstract.strip() and not self.texts.get(source.id, "").strip():
+            self.texts[source.id] = resolved.abstract.strip()
+            self.engine.emit("abstract_fetched", source_id=source.id, lane=Lane.PASS_AND_LOG.value)
+        updated = self.engine.apply_work_resolution(
+            source.id,
+            doi=resolved.doi,
+            openalex_id=resolved.openalex_id,
+            arxiv_id=resolved.arxiv_id,
+            acl_id=resolved.acl_id,
+            author=resolved.author,
+            published_at=resolved.published_at,
+            url=resolved.url,
+        )
+        self.engine.emit(
+            "identifier_resolved",
+            source_id=source.id,
+            doi=updated.doi,
+            work_id=updated.work_id,
+            status=updated.status,
+            lane=Lane.PASS_AND_LOG.value,
+        )
+        return updated
+
+    def _lookup_work(self, source: Source) -> ResolvedWork | None:
+        if self.work_resolver is not None:
+            try:
+                return self.work_resolver(source)
+            except (OSError, ValueError, TypeError):
+                return None
+        return lookup_from_adapters(source, self.adapters)
+
     def _source_of(self, evidence_id: str) -> Source:
         record = self.engine.store.get_evidence(evidence_id)
         if record is None:
@@ -2004,6 +2617,8 @@ class ShurikenController:
         source_id: str | None = None,
         brief: dict[str, object] | None = None,
         critic_reviews: tuple[dict[str, object], ...] = (),
+        uncovered_question_parts: tuple[str, ...] = (),
+        prior_decision: str | None = None,
     ) -> DecisionCard:
         card = DecisionCard(
             id=self.engine.ids(),
@@ -2019,6 +2634,8 @@ class ShurikenController:
             brief=brief,
             critic_reviews=critic_reviews,
             blocking=blocking,
+            uncovered_question_parts=uncovered_question_parts,
+            prior_decision=prior_decision,
         )
         self.cards.append(card)
         lane = _card_lane(card)
@@ -2033,8 +2650,16 @@ class ShurikenController:
         }
         if critic_reviews:
             fields["critic_reviews"] = [dict(item) for item in critic_reviews]
+        if uncovered_question_parts:
+            fields["uncovered_question_parts"] = list(uncovered_question_parts)
         self.engine.emit("decision_card", **fields)
         return card
+
+    def _card_by_id(self, card_id: str) -> DecisionCard | None:
+        for card in self.cards:
+            if card.id == card_id:
+                return card
+        return None
 
     def _open_card_by_id(self, card_id: str) -> DecisionCard:
         for card in self.cards:
@@ -2194,7 +2819,7 @@ class ShurikenController:
         if choice in {"edit", "widen"}:
             if not scope:
                 raise GovernanceError("editing a plan requires a scope")
-            if self.plan is not None and scope == self.plan["scope"]:
+            if self.plan is not None and not scopes_materially_differ(str(self.plan["scope"]), scope):
                 raise GovernanceError("A plan change requires a different scope or different queries")
         if choice == "reverse" and (tier is None or card.source_id is None):
             raise GovernanceError("reversing a tier requires the source and the tier to set")
@@ -2236,9 +2861,10 @@ class ShurikenController:
         return {"missing_adapters": names}
 
     def _approval_uncertainty(self, base: str) -> str:
+        text = base + uncovered_card_sentence(self._uncovered_parts())
         missing = self._missing_planned_adapters()
         if not missing:
-            return base
+            return text
         detail = "; ".join(f"{name} ({reason})" for name, reason in missing)
         warning = (
             f" Warning: this plan names a source that is not configured: {detail}. "
@@ -2246,7 +2872,7 @@ class ShurikenController:
         )
         if self.policy.retrieval.missing_adapter == "block":
             warning += " Approval is blocked until that source is configured. Reject the plan to stop."
-        return base + warning
+        return text + warning
 
     def _require_configured_sources(self) -> None:
         """Refuse approval when policy says a missing planned adapter blocks the run."""
@@ -2312,6 +2938,7 @@ class ShurikenController:
             "resume_phase": self.resume_phase,
             "extracted_pairs": sorted(self.extracted_pairs),
             "model_pairs": sorted(self.model_pairs),
+            "retryable_pairs": sorted(self.retryable_pairs),
             "envelope": self.envelope,
             "stopped": self.stopped,
         }
@@ -2377,6 +3004,8 @@ class ShurikenController:
         self.extracted_pairs = set(str(item) for item in pairs) if isinstance(pairs, list) else set()
         modeled = raw.get("model_pairs", [])
         self.model_pairs = set(str(item) for item in modeled) if isinstance(modeled, list) else set()
+        retryable = raw.get("retryable_pairs", [])
+        self.retryable_pairs = set(str(item) for item in retryable) if isinstance(retryable, list) else set()
         envelope = raw.get("envelope")
         self.envelope = envelope if isinstance(envelope, dict) else None
         self.stopped = bool(raw.get("stopped", False))
@@ -2481,6 +3110,12 @@ def replay_run(
                 follow_up_budget=_recorded_float(action, "follow_up_budget"),
             )
         elif action.get("op") == "decide":
+            edit_mode = None
+            if action.get("edit_mode") is not None:
+                edit_mode = str(action["edit_mode"])
+            elif action.get("choice") == "edit" and action.get("scope") and "edit_mode" not in action:
+                # A plan edit recorded before replanning only replaced the scope text.
+                edit_mode = "text"
             session.decide(
                 str(action["card"]),
                 str(action["choice"]),
@@ -2493,6 +3128,7 @@ def replay_run(
                 follow_up_budget=_recorded_float(action, "follow_up_budget")
                 if "follow_up_budget" in action
                 else None,
+                edit_mode=edit_mode,
             )
         elif action.get("op") == "stop":
             session.stop(str(action["reason"]))
@@ -2705,6 +3341,16 @@ def _parse_instant(value: str) -> datetime:
     if parsed.tzinfo is None:
         return parsed.replace(tzinfo=timezone.utc)
     return parsed
+
+
+def _seq_number(value: str) -> int | None:
+    """Return the integer in an ``id-0007`` token, or None."""
+    if not value.startswith("id-"):
+        return None
+    tail = value[3:]
+    if not tail.isdigit():
+        return None
+    return int(tail)
 
 
 def _optional(value: object) -> str | None:

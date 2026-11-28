@@ -6,6 +6,50 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-27
+
+Loop-recovery fixes, question-part coverage, and a branded HTML report.
+
+### Added
+
+- **Question-part coverage.** Code splits a question into parts and checks
+  that each one is covered by a sub-question, a query, and a key claim. The
+  Researcher is asked once more when a part is dropped. A plan that still
+  misses a part is frozen with `uncovered_question_parts`, shown on the
+  plan-approval card, `krios status`, and the report.
+- **Replan on a scope edit.** `krios decide --choice edit --scope "..."`
+  now replans (`plan_replanned`) and opens a new plan-approval card.
+  `--edit-mode text` keeps the old text-only edit.
+- **`krios resume`** reloads a run after a crash, catches `state.json` up to
+  the event log and the store, and continues until the next blocking card.
+- **`krios reextract`** retries only extractor calls that failed in the
+  provider or the transport.
+- **Identifier resolution.** A work with no resolving DOI can be admitted
+  from an arXiv id, an ACL Anthology id, an OpenAlex id, or an
+  OpenAlex/Crossref title-and-year lookup.
+- **Reason codes.** `NO_TEXT` is a tenth reason code (a source with no
+  extractable text, held for review). `extractor_call_failed` is logged for
+  provider and transport errors.
+- **Branded HTML report.** The self-contained HTML report embeds the KRIOS
+  banner and Shuriken badge (light and dark), and "How to read this report"
+  is now a Term / Meaning / How to use it table.
+
+### Fixed
+
+- A follow-up no longer reopens a contradiction the researcher already
+  settled for the same claim and the same contradicting source. A new
+  contradicting source still opens one card, and that card quotes the
+  earlier decision.
+- `krios decide` on a card that is already resolved returns a notice and
+  writes no decision row and no `researcher_decision` event.
+- State is saved before each model step and again if the call raises, so
+  `state.json` does not fall behind the event log or the store.
+- A source with no extractable text is fetched from OpenAlex and then
+  Crossref before it is dropped. If there is still no text, it is pending
+  `NO_TEXT` and held for review. It is not counted as `OFF_TOPIC`.
+- Contradiction briefs now include both excerpts and the source metadata.
+  The Critic is no longer told only that the two evidence ids conflict.
+
 ### Documentation
 
 - Added a prominent cost callout in the README and a short mirror in the
@@ -16,6 +60,10 @@ follows [Semantic Versioning](https://semver.org).
   KRIOS full-name intro, split the KRIOS and Shuriken name notes, moved
   the cost warning into Setup as a Warning alert with live-004 and
   live-005 costs, and noted the capstone context.
+
+- Documented `krios resume`, `krios reextract`, the scope-edit replan, and
+  the question-coverage check in the README, design notes, runbook, and
+  testing notes.
 
 ## [1.0.0] - 2026-11-27
 

@@ -81,7 +81,7 @@ least three independent, credible T1 or T2 sources and no unresolved
 contradiction. That default lives in [`config/policy.toml`](config/policy.toml)
 and in `SufficiencyConfig` (3 sources, credibility cutoff 0.6). Sources are
 tiered (T1/T2/T3), claims are graded (High/Medium/Low/Low-Med), and every
-demotion, exclusion, or reversal is logged with one of nine reason codes.
+demotion, exclusion, or reversal is logged with one of ten reason codes.
 
 See [`docs/design.md`](docs/design.md) for details.
 
@@ -89,7 +89,7 @@ See [`docs/design.md`](docs/design.md) for details.
 
 ```
 config/policy.toml              versioned guardrail policy, including per-agent model ids
-src/krios/cli.py                krios run, approve-plan, decide, stop, status, report, calls, replay
+src/krios/cli.py                krios run, approve-plan, decide, resume, reextract, stop, status, report, calls, replay
 src/krios/                      KRIOS platform
   evidence_store.py             SQLite provenance store, including append-only status changes
   sufficiency.py                deterministic stop rule (default: 3 independent T1/T2 sources)
@@ -190,7 +190,7 @@ published release keeps those reports.
 
 **P4 synthesis and report** is implemented on the P1 governance core, the P2
 retrieval grounding, and the P3 controller. The evidence store, the
-three-source sufficiency rule, tier ceilings, claim grades, the nine reason
+three-source sufficiency rule, tier ceilings, claim grades, the ten reason
 codes, append-only status changes, the four guardrail lanes, and deterministic
 replay are implemented and tested. Plan search is capped at depth 2, beam 2,
 9 plans, 25 calls, and 3 minutes. A substantive contradiction gets one brief
@@ -227,6 +227,14 @@ stops at a budget card with its state saved, and `krios decide` can resume or
 end it. Run logs are redacted as they are written and kept for 90 days;
 `krios prune-logs --root <runs folder>` removes older logs from finished
 runs, including the per-call model log.
+
+If a model call dies before the run's saved state catches up (for example
+a provider error such as a low credit balance), `krios resume --run-dir <run>`
+reloads the run, reconciles `state.json` with the event log and the store,
+and continues to the next blocking card. `krios reextract --run-dir <run>`
+retries only the extractor calls that failed in the provider or the transport.
+Both still go through the budget meter and neither decides a card for you. See
+the [runbook](docs/runbook.md).
 
 `krios run`, `krios approve-plan`, and `krios decide` take `--call-log
 off|summary|full`. The default is `[run_log].call_log` in

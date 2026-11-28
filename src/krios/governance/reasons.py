@@ -1,8 +1,9 @@
 """Reason codes for status changes.
 
 Module 5 consolidated twelve codes into eight. Module 6 adds SUSPECT_CONTENT.
-The nine codes below are the closed set. Retired names still canonicalize so
-an old label cannot enter the store under a tenth code.
+NO_TEXT marks a source that has no extractable text after an abstract fetch.
+The ten codes below are the closed set. Retired names still canonicalize so
+an old label cannot enter the store under an eleventh code.
 """
 
 from __future__ import annotations
@@ -11,13 +12,14 @@ from enum import Enum
 
 
 class ReasonCode(str, Enum):
-    """The Module 6 set: the Module 5 eight, plus SUSPECT_CONTENT."""
+    """The closed set: the Module 6 nine, plus NO_TEXT."""
 
     RETRACTED = "RETRACTED"
     UNVERIFIABLE = "UNVERIFIABLE"
     DUPLICATE = "DUPLICATE"
     BELOW_CUTOFF = "BELOW_CUTOFF"
     OFF_TOPIC = "OFF_TOPIC"
+    NO_TEXT = "NO_TEXT"
     NOT_PUBLIC = "NOT_PUBLIC"
     TIER3_ONLY = "TIER3_ONLY"
     RESEARCHER_DECISION = "RESEARCHER_DECISION"

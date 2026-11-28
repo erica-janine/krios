@@ -42,6 +42,9 @@ class ResearchPlanDraft(BaseModel):
     expected_evidence_types: list[str] = Field(default_factory=list)
     scope: str = Field(min_length=1)
     rationale: str = Field(min_length=1)
+    # Verbatim spans of the question. Code drops any span that is not in the
+    # question. An empty list means the model did not name the parts.
+    question_parts: list[str] = Field(default_factory=list)
 
 
 class PlanBatch(BaseModel):

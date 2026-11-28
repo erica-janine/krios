@@ -3,7 +3,9 @@
 Depth is 2 and the beam is 2. The Researcher proposes three candidates and the
 best two are refined once, which is also the cap of nine plans. A node that
 fails the stage-1 checks is pruned before any critic call. The score is 80
-percent code and 20 percent critic. Below 0.40 is pruned. At or above 0.70
+percent code and 20 percent critic. A plan that drops part of the question
+has its code score scaled by ``coverage_factor`` before that mix, so a
+complete plan outranks a partial one. Below 0.40 is pruned. At or above 0.70
 can be frozen. The frozen plan is held until the human researcher approves it.
 No sub-query runs before that approval.
 """
@@ -34,6 +36,9 @@ class PlanNode:
     over_budget: bool = False
     scope: str = "public scholarly sources"
     elements: tuple[str, ...] = ()
+    # 1.0 covers every part of the question. The search scales ``code_score``.
+    coverage_ratio: float = 1.0
+    uncovered_parts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,7 @@ class FrozenPlan:
     approved: bool
     depth: int
     change_reason: str = ""
+    uncovered_question_parts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -136,6 +142,22 @@ def composite_score(code_score: float, critic_relevance: float, policy: Policy) 
     return rules.code_weight * _clamp(code_score) + rules.critic_weight * _clamp(critic_relevance)
 
 
+def coverage_factor(ratio: float) -> float:
+    """Scale a code score when a plan drops part of the question.
+
+    Full coverage leaves the score unchanged. A dropped part pulls the factor
+    toward one half, so a complete plan still ranks above a partial one and a
+    partial plan can still clear the acceptance line.
+    """
+    return 0.5 + 0.5 * _clamp(ratio)
+
+
+def score_node(node: PlanNode, rating: CriticRating, policy: Policy) -> tuple[float, bool, bool]:
+    """Composite score after the coverage penalty."""
+    adjusted = _clamp(node.code_score) * coverage_factor(node.coverage_ratio)
+    return _combine(adjusted, rating, policy)
+
+
 def search_plans(
     proposer: PlanProposer,
     critic: PlanCritic,
@@ -194,7 +216,7 @@ def search_plans(
                     break
                 calls += 1
                 rating = critic.score_plan(node)
-                score, used, fallback = _combine(node.code_score, rating, policy)
+                score, used, fallback = score_node(node, rating, policy)
                 if fallback and run_log is not None:
                     run_log.record(
                         "critic_rating_discarded",
@@ -227,6 +249,7 @@ def search_plans(
             version=1,
             approved=False,
             depth=best.node.depth,
+            uncovered_question_parts=best.node.uncovered_parts,
         )
         outcome = DecisionOutcome.HOLD
     else:

@@ -172,8 +172,14 @@ Each value is a list of `{query, text, source}` rows. `--scripts` is a JSON
 object with `tasks` and `sources`. Task keys match the `Task:` line in the
 prompt (`plan:depth=1:parent=root`, `plan:depth=2:parent=<plan id>`,
 `critic:plan`, `critic:tier:<source id>`, `critic:brief`,
-`critic:draft`, `follow-up:round=1`, `synthesize:revision=0`). Source keys
+`critic:draft`, `follow-up:round=1`, `synthesize:revision=0`,
+`plan:replan`). Source keys
 match the extractor `Source-Id`. Values may be JSON objects or JSON strings.
+`plan:replan` is the task when a person edits the plan scope and the
+Researcher plans again. `plan:depth=N:parent=ID:coverage-retry` is the one
+retry when a plan drops part of a multi-part question. `plan:replan:coverage-retry`
+is that retry during a scope edit.
+
 With `KRIOS_LLM` unset or `mock`, `--scripts` is required and no model is
 called. A mock run with no synthesis script stops at the ready-for-synthesis
 handoff instead of inventing a draft.
@@ -197,6 +203,31 @@ verdict, the note, and any issues. Those fields are also in
 `accept_flagged` releases the last draft that passed the code checks and
 marks the Critic review as waived. `rerun` starts another capped review
 cycle. A hold stays paused until that decision is logged.
+
+A plan-approval card accepts `--choice edit --scope "..."`. When the scope
+text changes by more than whitespace, the default is to replan: the
+Researcher writes a new plan under that scope, the plan version and hash
+change, and the run waits on a new approval card. The log event is
+`plan_replanned`, with the previous hash, the new hash, and the reason.
+`--edit-mode text` changes the scope wording and leaves the queries, claims,
+and sub-questions as they are. `--edit-mode replan` is the same as the
+default. The plan stays frozen until a person approves it. A follow-up
+envelope does not approve that edit. Follow-up revisions still have to stay
+inside the same scope or a narrower one.
+
+```bash
+krios decide --run-dir runs/example --card CARD --choice edit \
+  --scope "public scholarly sources on risks and on how outputs are evaluated" \
+  --reason "The question also asks how outputs are evaluated"
+krios decide --run-dir runs/example --card CARD --choice edit --edit-mode text \
+  --scope "public scholarly sources from 2020" \
+  --reason "Keep the queries and narrow the years"
+```
+
+When the frozen plan leaves part of the question uncovered, `krios status`
+prints `uncovered_question_parts` on the plan and on the approval card. The
+report lists the same field under the approved plan. Approving that plan is
+still allowed. The card is there so the gap is visible.
 
 ### Live run
 
@@ -258,8 +289,52 @@ model still cannot raise a grade, cite an excluded record, or skip the
 revision cap. Those checks are in code.
 
 A budget or step-cap exhaustion escalates. The run keeps its state and does
-not stop with a finding. Resume that card with `krios decide --choice resume`
-or end it with `--choice end`.
+not stop with a finding. Continue that card with `krios decide --choice resume`
+or end it with `--choice end`. That choice is a budget grant. It is not the
+crash-recovery command below.
+
+`krios resume` reloads a run whose model call died before `state.json` was
+saved (for example an Anthropic 400, credit balance too low). The controller
+writes state before each model step and again if the call raises, so a new
+run should not need this. Use it when the log or the store is ahead of
+`state.json`. Resume marks cards already decided in the log, moves the id
+counter past every id the log and the store already used, retries extractor
+calls that failed in the provider, and continues routing. It stops at an open
+blocking card, the same way `krios decide` does. It does not decide a card
+for you.
+
+```bash
+krios resume --run-dir runs/live
+```
+
+`krios reextract` retries only the extractor calls that failed because the
+provider or the transport failed. A malformed model reply stays rejected and
+is not sent again. The retry still goes through the budget meter. If the
+ceiling is already spent, the run stops on a `budget_or_cap` card and does
+not call the model.
+
+```bash
+krios reextract --run-dir runs/live
+```
+
+A source with no abstract is not off-topic. Before exclusion, the run tries
+OpenAlex (`abstract_inverted_index`) and then Crossref. Semantic Scholar is
+not a configured source, so it is not called. If there is still no text, the
+source is pending with reason `NO_TEXT` and is held for review. It is not
+counted as `OFF_TOPIC`.
+
+A work with no resolving DOI can still be verified. An arXiv id, an ACL
+Anthology id, or an OpenAlex work id is enough. Otherwise code looks the
+title and year up in OpenAlex and then Crossref and, when that fills the gap,
+admits the source. `On the Dangers of Stochastic Parrots` and `Holistic
+Evaluation of Language Models` are the cases this covers.
+
+Deciding a card that is already resolved prints a notice and changes nothing:
+no new decision row and no new `researcher_decision` event. A contradiction
+the researcher already settled is not briefed again on the next follow-up.
+A new contradicting source opens one card, and that card quotes the earlier
+decision. The Critic's brief for that card includes both excerpts and the
+source metadata.
 
 The policy file sets a per-run cost ceiling of $5.00 (the proving-run value)
 and a wall clock of 1,800 seconds of active work. Time spent waiting at a card

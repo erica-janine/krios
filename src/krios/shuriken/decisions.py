@@ -80,6 +80,12 @@ class DecisionCard:
     choice: str | None = None
     reason: str | None = None
     blocking: bool = True
+    # Parts of the question the frozen plan does not cover. Empty for every
+    # trigger other than plan approval, and empty when the plan covers them.
+    uncovered_question_parts: tuple[str, ...] = ()
+    # Set when a new contradicting source reopens a claim the researcher
+    # already decided. The text is the earlier decision.
+    prior_decision: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         """JSON-ready form. Tuples become lists."""
@@ -100,6 +106,8 @@ class DecisionCard:
             "choice": self.choice,
             "reason": self.reason,
             "blocking": self.blocking,
+            "uncovered_question_parts": list(self.uncovered_question_parts),
+            "prior_decision": self.prior_decision,
         }
 
     @classmethod
@@ -126,6 +134,8 @@ class DecisionCard:
             choice=_optional_str(raw.get("choice")),
             reason=_optional_str(raw.get("reason")),
             blocking=bool(raw.get("blocking", True)),
+            uncovered_question_parts=_string_tuple(raw.get("uncovered_question_parts")),
+            prior_decision=_optional_str(raw.get("prior_decision")),
         )
 
 
@@ -149,6 +159,7 @@ class RunView:
     # so a researcher can see an auto-approval without reading the log.
     envelope_lines: tuple[str, ...] = ()
     stopped: bool = False
+    notice: str = ""
 
 
 def text_out_of_scope(text: str) -> bool:
@@ -171,3 +182,9 @@ def _optional_str(value: object) -> str | None:
     if value is None:
         return None
     return str(value)
+
+
+def _string_tuple(value: object) -> tuple[str, ...]:
+    if not isinstance(value, list):
+        return ()
+    return tuple(str(item) for item in value if str(item).strip())

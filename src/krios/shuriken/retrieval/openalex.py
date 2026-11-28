@@ -122,7 +122,7 @@ class OpenAlexAdapter:
         response = self.transport.request(
             "GET",
             f"{self.api_base}/works",
-            headers={"user-agent": f"KRIOS-Shuriken/1.0.0 (mailto:{self.mailto})"},
+            headers={"user-agent": f"KRIOS-Shuriken/1.1.0 (mailto:{self.mailto})"},
             params={"search": query, "mailto": self.mailto, "per-page": str(per_page)},
         )
         if response.status >= 400:
