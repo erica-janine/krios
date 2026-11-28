@@ -12,6 +12,10 @@ follows [Semantic Versioning](https://semver.org).
   runbook: live runs require funded Anthropic and xAI API accounts,
   separate from consumer subscriptions, with observed run costs and the
   shipped `per_run_cost_ceiling_usd` of 5.0.
+- Harmonized the README with recent editorial revisions: expanded the
+  KRIOS full-name intro, split the KRIOS and Shuriken name notes, moved
+  the cost warning into Setup as a Warning alert with live-004 and
+  live-005 costs, and noted the capstone context.
 
 ## [1.0.0] - 2026-11-27
 

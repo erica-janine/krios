@@ -15,44 +15,15 @@
 
 **KRIOS: Governed Research Intelligence.**
 
-KRIOS is the platform. It holds the evidence store, governance (tiering,
-sufficiency, grading, reason codes, and policy), the run log, output-style
-rules, and the LLM wrapper. Later it will add an evaluation harness and further
-research, synthesis, reporting, and submission tools. The Python package remains
+KRIOS is the Knowledge and Research Intelligence Orchestration System (*aka* the platform.)
+It holds the evidence store, governance (tiering, sufficiency, grading, reason codes, and policy),
+the run log, output-style rules, and the LLM wrapper. Later it will add an evaluation harness and
+further research, synthesis, reporting, and submission tools. The Python package remains
 `krios`.
 
-> [!IMPORTANT]
-> **Running KRIOS costs money**
->
-> Live runs call paid APIs from two providers: Anthropic (Claude Opus
-> `claude-opus-5-5` for the Researcher and Synthesizer, Claude Sonnet
-> `claude-sonnet-5-5` for the Extractor-Evaluator) and xAI (Grok
-> `grok-4.7` for the Critic). You need funded API accounts with both,
-> plus the `ANTHROPIC_API_KEY` and `XAI_API_KEY` environment variables.
->
-> API billing is separate from consumer subscriptions. A Claude Pro or
-> Max plan, or a Grok/X subscription, does not cover API usage. Fund
-> credits at the [Anthropic Console](https://console.anthropic.com/settings/billing)
-> and the [xAI Console](https://console.x.ai). Turn on auto-reload or
-> keep enough balance; a run stops if a provider rejects calls for low
-> credit.
->
-> Observed cost: a full reference run cost about US$1.81 (about 19
-> minutes). A broader run passed US$2.98 before it was stopped. Cost
-> varies with question breadth, sources, and follow-up rounds.
->
-> Code enforces a hard per-run budget ceiling of
-> `per_run_cost_ceiling_usd = 5.0` in
-> [`config/policy.toml`](config/policy.toml), checked before every model
-> call. An optional follow-up budget can be granted with
-> `--allow-follow-ups` and `--follow-up-budget` on `krios approve-plan`
-> or `krios decide`. The shipped policy leaves the follow-up envelope
-> off (`follow_up_envelope = false`).
->
-> Mock and offline mode, and the test suite, run free without keys. The
-> default is mock: `KRIOS_LLM` selects live clients only when it is set
-> to `live`. Any other value, including unset, selects the mock
-> (`os.environ.get("KRIOS_LLM", "mock")`).
+> *Name:* KRIOS is named after Thane Krios from *Mass Effect*. Drell have
+> perfect memory recall, which mirrors the platform's structured provenance
+> memory.
 
 ## Shuriken
 
@@ -68,14 +39,9 @@ researcher investigate questions across public sources while keeping traceable
 provenance from evidence to claims to conclusions.
 <br clear="left">
 
-Shuriken is built for researchers who need to see how an answer was reached.
-Every claim traces back to quoted excerpts, every source is tiered and
-graded by code, and a human approves the plan before any retrieval runs.
-
-> *Name:* KRIOS is named after Thane Krios from *Mass Effect*. Drell have
-> perfect memory recall, which mirrors the platform's structured provenance
-> memory. Shuriken is named after his weapon, the M-4 Shuriken. Its four-round
-> burst matches the four agents.
+> *Name:* Shuriken is named after Thane's weapon, the M-4 Shuriken. Its four-round
+> burst matches the four agents here. Please be aware live model calls are billed.
+> *See [Running KRIOS costs money](#running-krios-costs-money).*
 
 ## Design principles
 
@@ -87,7 +53,7 @@ graded by code, and a human approves the plan before any retrieval runs.
 
 ## Language convention
 
-Project docs, architecture docs, and code comments are in
+Project docs, architecture docs, code comments, and checkpoint outlines are in
 **American English**. Shuriken's own output (plans, syntheses, escalation
 messages) is in **UK English**, set in [`src/krios/output_style.py`](src/krios/output_style.py)
 (`locale = "en-GB"`). Quoted evidence is always kept verbatim.
@@ -162,6 +128,39 @@ docs/
 
 ## Setup
 
+<a id="running-krios-costs-money"></a>
+
+> [!WARNING]
+> **Running KRIOS costs money**
+>
+> Live runs call paid APIs from two providers: Anthropic (Claude Opus,
+> `claude-opus-5-5`, for the Researcher and the Synthesizer; Claude Sonnet,
+> `claude-sonnet-5-5`, for the Extractor-Evaluator) and xAI (Grok 4.7,
+> `grok-4.7`, for the Critic). You need a funded API account with **both**,
+> with `ANTHROPIC_API_KEY` and `XAI_API_KEY` set.
+>
+> API billing is separate from consumer subscriptions. A Claude Pro or Max
+> plan, or a Grok or X subscription, does not cover API usage. Fund the
+> accounts in the [Anthropic Console](https://console.anthropic.com/settings/billing)
+> and the [xAI Console](https://console.x.ai). Use auto-reload, or keep enough
+> balance for the run. A run stops if a provider rejects calls for low credit.
+>
+> Observed cost: live-004 cost about US$1.81 (about 19 minutes). live-005
+> passed US$2.98 before it was stopped. Costs vary with question breadth,
+> sources retrieved, and follow-up rounds.
+>
+> Every run has a hard budget ceiling, enforced by code:
+> `per_run_cost_ceiling_usd` in `[budget]` of
+> [`config/policy.toml`](config/policy.toml), shipped default `5.0` (US$5.00).
+> An optional follow-up budget is the `--follow-up-budget` flag on
+> `krios approve-plan` and `krios decide`. The shipped policy sets
+> `follow_up_envelope_budget_usd = 0.0`. Code enforces that cap as well.
+>
+> Offline mock mode runs for free and needs no API keys. `KRIOS_LLM`
+> selects the mode. When it is unset, the default is `mock`, and any value
+> other than `live` stays on the mock. Only `KRIOS_LLM=live` builds a paid
+> client. The tests set `KRIOS_LLM=mock` and do not call the providers.
+
 Requires Python 3.11+.
 
 ```bash
@@ -171,16 +170,16 @@ pip install -e '.[dev]'
 pytest
 ```
 
+Live model calls are billed. Review [the warning above](#running-krios-costs-money)
+before you set `KRIOS_LLM=live`.
+
 `pytest` does not call a model or the network. Keys are not stored in the
-repo. A live run bills paid Anthropic and xAI APIs and needs funded
-accounts on both; see the cost notice above. See
-[`docs/runbook.md`](docs/runbook.md) for the environment variables used
-by a live run (`ANTHROPIC_API_KEY`, `XAI_API_KEY`, `ZOTERO_API_KEY`,
-`ZOTERO_LIBRARY_ID`, and `OPENALEX_MAILTO`). The OpenAlex polite-pool
-address can also be set as `retrieval.openalex_mailto` or
-`--openalex-mailto`. The environment variable overrides the policy
-value, and the flag overrides both. The shipped policy leaves the
-address empty. See
+repo. See [`docs/runbook.md`](docs/runbook.md) for the environment variables
+used by a live run (`ANTHROPIC_API_KEY`, `XAI_API_KEY`, `ZOTERO_API_KEY`,
+`ZOTERO_LIBRARY_ID`, and `OPENALEX_MAILTO`). The OpenAlex polite-pool address
+can also be set as `retrieval.openalex_mailto` or `--openalex-mailto`. The
+environment variable overrides the policy value, and the flag overrides both.
+The shipped policy leaves the address empty. See
 [`config/openalex.example.toml`](config/openalex.example.toml) for the
 placeholder `you@example.com`. Do not commit a real address.
 
@@ -262,6 +261,9 @@ with the test and coverage reports from CI attached. See
 The `docs/` folder holds the design summary, the runbook, and the test catalog.
 A documentation site, built from `docs/` and published with GitHub Pages, is
 planned and will cover how to run Shuriken, each component, and future releases.
+
+This repository is Erica Henson's Carnegie Mellon (Emeritus) Agentic AI
+capstone, and it lays groundwork for her PhD research.
 
 ## License
 
