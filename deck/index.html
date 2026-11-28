@@ -13,7 +13,7 @@
 :root{
   --bg:#0d1117;--bg2:#0f1620;--panel:#121b25;--panel2:#16222e;--line:#26394a;
   --text:#e6edf3;--muted:#a9bcc6;--cyan:#7ee8f2;--teal:#6edce8;--deep:#0a5c6c;--deep2:#0e4a58;
-  --lime:#a6e36a;--amber:#f2c46d;--flag:#f0a090;--high:#7fd0a6;--med:#8bb4e8;--low:#f0b27a;
+  --lime:#a6e36a;--amber:#f2c46d;--purple:#b48cff;--flag:#f0a090;--high:#7fd0a6;--med:#8bb4e8;--low:#f0b27a;
   --focus:#ffd166;--scale:1;
   --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --display:"Oxanium","Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
@@ -190,6 +190,21 @@ body.scroll .stepper{position:static!important;pointer-events:auto}
 .agentlines{display:flex;flex-direction:column;gap:3px;margin-top:5px}
 .agentlines span{display:block;padding-left:4px;border-left:2px solid rgba(126,232,242,.35);padding-left:10px}
 figcaption.caption,.caption.imgcap{text-align:center;font-style:italic}
+#slide-7 figcaption.caption{text-align:left;font-style:normal}
+a.shotlink{display:block;border-radius:10px}
+.fullrep{margin:8px 0 0;font-size:16px}
+.fullrep a{color:var(--cyan);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+#slide-17 .stepper > .timeline{margin-top:auto}
+#slide-17 .s17-bottom{display:grid;grid-template-columns:1fr 1fr 1fr 360px;grid-template-rows:204px 1fr;column-gap:12px;flex:0 0 271.7px;margin-top:auto;min-height:0}
+#slide-17 .s17-bottom .card.sg{grid-row:1 / 3;min-height:0}
+#slide-17 .s17-bottom .evo-card{grid-column:4;grid-row:1}
+.evo-card{flex:0 0 360px;width:360px;height:204px;align-self:center;display:flex;flex-direction:row;align-items:center;gap:14px;background:#2a3340;border:1px solid var(--line);border-left:4px solid var(--purple);border-radius:12px;padding:14px 18px}
+.evo-card .evo-ico{width:72px;height:72px;flex:none;object-fit:contain}
+.evo-card .evo-copy{display:flex;flex-direction:column;justify-content:center;gap:10px;min-width:0}
+.evo-card .q{margin:0;font:700 18px/1.3 var(--display);color:#f2fbfd;text-wrap:balance}
+.evo-card .go{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font:700 15px var(--sans);color:#fff;text-decoration:none;background:var(--deep);border:1px solid var(--cyan);border-radius:8px;padding:7px 12px;min-height:36px}
+.evo-card .go:hover{background:var(--deep2)}
+.evo-card .go svg{width:15px;height:15px}
 .refs{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:18px 24px}
 .refs li{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--cyan);border-radius:10px;padding:14px 18px}
 .refs li.ext{border-left-color:var(--lime)}
@@ -581,8 +596,8 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
         </svg>
       </figure>
       <figure>
-        <img class="shot" src="assets/reports/live-006-flagged-release.png" alt="Top of the live-006 KRIOS report: a red 'Released with flags' badge, spend $2.24, duration 14 min 45 sec. Summary tiles show 87 sources retrieved, 59 cited, 118 evidence records cited, 28 excluded or de-prioritized, Official findings: None, Critic outcome: Declined. Both claims are tagged High, Flagged">
-        <figcaption class="caption">A flagged release in practice: the live-006 report header, shown as generated (UK English by design).</figcaption>
+        <a class="shotlink" href="reports/live-006.html" target="_blank" rel="noopener" aria-label="Open the full live-006 report in a new tab"><img class="shot" src="assets/reports/live-006-flagged-release.png" alt="Top of the live-006 KRIOS report: a red 'Released with flags' badge, spend $2.24, duration 14 min 45 sec. Summary tiles show 87 sources retrieved, 59 cited, 118 evidence records cited, 28 excluded or de-prioritized, Official findings: None, Critic outcome: Declined. Both claims are tagged High, Flagged"></a>
+        <figcaption class="caption">A flagged release in practice: the live-006 report header, shown as generated (UK English by design). <a href="reports/live-006.html" target="_blank" rel="noopener">Open the full report in a new tab</a>.</figcaption>
       </figure>
     </div>
   </div>
@@ -618,7 +633,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
       <p style="margin:0;font-size:18px;line-height:1.4"><span class="muted">Same question for both:</span> <b>“What are the main risks of relying on large language models, and how can their outputs be evaluated?”</b> <span class="muted">(public literature, OpenAlex plus Zotero)</span></p>
       <div style="display:flex;gap:14px">
         <div class="card run" style="flex:0 0 36%"><h3>live-004</h3><p class="big">$1.81 <span>· about 19 min (1,152.8 s)</span></p><p>Claims graded <span class="chip c-high">High</span> <span class="chip c-low">Low</span> <span class="chip c-high">High</span>. The calibration claim was Low and flagged. The Critic did not accept. The researcher released flagged. Findings: “None.”</p></div>
-        <div class="card run" style="flex:1"><h3>live-006</h3><p class="big">$2.24 <span>· about 15 min (884.8 s)</span></p><p>The Critic <b>declined the draft three times</b> (revisions 0, 1, 2), citing unanchored figures, an unsupported superlative, and overgeneralized single studies. 87 sources retrieved, 59 cited, 28 excluded or de-prioritized, <b>0 unaccounted</b>.</p></div>
+        <div class="card run" style="flex:1"><h3>live-006</h3><p class="big">$2.24 <span>· about 15 min (884.8 s)</span></p><p>The Critic <b>declined the draft three times</b> (revisions 0, 1, 2), citing unanchored figures, an unsupported superlative, and overgeneralized single studies. 87 sources retrieved, 59 cited, 28 excluded or de-prioritized, <b>0 unaccounted</b>.</p><p class="fullrep"><a href="reports/live-006.html" target="_blank" rel="noopener">Open the full live-006 report</a> in a new tab.</p></div>
       </div>
       <p class="exact"><span class="lbl">live-006 grades</span>A live run graded both core claims High under the three-independent-T1/T2-source rule (four abstract-only T2 sources each), but the draft was released flagged after the Critic declined it, so these are flagged High grades, not official findings.</p>
       <p style="margin:0;font-size:17px;line-height:1.4">Read the grades as <b>“meets the count rule,”</b> not as proof the prose is right. The evidence is abstract-level, and two of the four T2 sources behind claim 1 and three of the four behind claim 2 are preprints.</p>
@@ -628,7 +643,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
       <div class="scrollshot" tabindex="0" role="region" aria-label="Full live-006 report page, scrollable">
         <img src="assets/reports/live-006-report-preview.png" alt="Full first page of the live-006 KRIOS report: header with 'Released with flags' badge, summary tiles (87 retrieved, 59 cited, official findings None, Critic outcome Declined), the Critic's revision-by-revision reasons for declining, the human decisions, and the 'How to read this report' table of source tiers and claim grades">
       </div>
-      <p class="caption imgcap">live-006 report page, shown as generated (UK English by design). Scroll inside the frame, or <a href="assets/reports/live-006-report-preview.png">open it full size</a>.</p>
+      <p class="caption imgcap">live-006 report page, shown as generated (UK English by design). Scroll inside the frame, or <a href="reports/live-006.html" target="_blank" rel="noopener">open the full report in a new tab</a>.</p>
     </div>
   </div>
   <div class="takeaway"><span class="t">Takeaway</span><p style="font-size:21px">On real questions, the Critic blocked an overclaiming draft and the record shows why. The High grades are flagged, not official findings.</p></div>
@@ -781,25 +796,24 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
 <section id="slide-17" aria-roledescription="slide" aria-label="Slide 17 of 18: Conclusion: governed by code, with a roadmap to harden it" class="slide" data-title="Conclusion: governed by code, with a roadmap to harden it" data-steps="1">
   <p class="kicker">Conclusion and roadmap</p>
   <h2 style="font-size:40px;margin-bottom:22px">Conclusion: governed by code, with a roadmap to harden it</h2>
-  <div class="body" style="flex-direction:column;gap:12px">
+  <div class="body" style="flex-direction:column;gap:0">
     <p class="concl">KRIOS shows that an LLM research assistant can be governed by code. It releases less, flags what it can’t prove, and keeps a human at every decision. Next comes hardening against the MAESTRO threat model and a fuller evaluation set.</p>
     <p class="step-hint" aria-hidden="true">Press Next (→) to reveal the roadmap</p>
-    <div class="stepper" data-step="1" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+    <div class="stepper" data-step="1" style="display:flex;flex-direction:column;gap:0;flex:1;min-height:0">
       <ol class="timeline" aria-label="Roadmap, three steps">
         <li><span class="tl-n">1</span><div><h4>v1.0.0 and v1.1.0 · Nov 27, 2026 · the baseline public releases</h4><p>The governed pipeline, human-approved frozen plans, tier and grade rules, and branded HTML reports.</p></div></li>
         <li><span class="tl-n">2</span><div><h4>v1.2.0 · Nov 28, 2026 · the governance fixes</h4><p>The fixes from slide 15: keep-best source tiering, full source accounting, a hard stop at the follow-up budget boundary that keeps results already paid for, one-time contradiction cards, claims that stay contested after a recorded decision, a real human-edit option when the Critic declines, clearer insufficient-evidence cards, claim-mismatch tracing in the full call log, <code>krios --version</code>, and a dark report theme with an accessible contrast check.</p></div></li>
         <li><span class="tl-n">3</span><div><h4>Upcoming release · MAESTRO threat-model mapping</h4><p>MAESTRO is the Cloud Security Alliance’s seven-layer threat-modeling framework for agentic AI (Huang 2025). A MAESTRO threat mapping across all seven layers is drafted. The map rates each threat against the code and turns the gaps into a hardening plan for future releases.</p></div></li>
       </ol>
-      <p class="evo-link">Curious how the design got here? <a href="evolution.html">See how KRIOS evolved</a></p>
-      <div style="display:flex;gap:12px;flex:1;min-height:0">
+      <div class="s17-bottom">
         <div class="card sg"><h3>Hardening</h3><p>Driven by the MAESTRO findings: plan integrity checks, tamper-evident run records, budget and failure handling, broader prompt-injection testing.</p></div>
         <div class="card sg"><h3>More evaluation</h3><p>Expand the golden set to more domains, ambiguous claims, conflicting evidence, and edge cases. Add comparison runs (prompt-only vs retrieval, linear vs tree-of-thought planning, coordination overhead).</p></div>
         <div class="card sg"><h3>Features</h3><p>A full contradiction-resolution search (today it escalates to the human). A local corpus and interview-transcript evidence source. An evaluation of human-approved write-back to Zotero. A Shuriken docs and runbook site on GitHub Pages. Plan lookup by hash.</p></div>
-        <div class="find">
-          <img src="assets/brand/krios-banner-light.png" alt="KRIOS banner, light version: teal emblem and KRIOS wordmark">
-          <div style="display:flex;gap:10px;align-items:center">
-            <svg class="qr" viewBox="0 0 33 33" role="img" aria-label="QR code linking to https://github.com/erica-janine/krios" shape-rendering="crispEdges"><rect width="33" height="33" fill="#fff"/><path d="M2,2h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM7,2h1v1h-1zM8,2h1v1h-1zM10,2h1v1h-1zM11,2h1v1h-1zM15,2h1v1h-1zM19,2h1v1h-1zM20,2h1v1h-1zM24,2h1v1h-1zM25,2h1v1h-1zM26,2h1v1h-1zM27,2h1v1h-1zM28,2h1v1h-1zM29,2h1v1h-1zM30,2h1v1h-1zM2,3h1v1h-1zM8,3h1v1h-1zM13,3h1v1h-1zM14,3h1v1h-1zM15,3h1v1h-1zM18,3h1v1h-1zM19,3h1v1h-1zM22,3h1v1h-1zM24,3h1v1h-1zM30,3h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM8,4h1v1h-1zM10,4h1v1h-1zM11,4h1v1h-1zM14,4h1v1h-1zM15,4h1v1h-1zM19,4h1v1h-1zM21,4h1v1h-1zM22,4h1v1h-1zM24,4h1v1h-1zM26,4h1v1h-1zM27,4h1v1h-1zM28,4h1v1h-1zM30,4h1v1h-1zM2,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM6,5h1v1h-1zM8,5h1v1h-1zM12,5h1v1h-1zM13,5h1v1h-1zM17,5h1v1h-1zM19,5h1v1h-1zM20,5h1v1h-1zM21,5h1v1h-1zM24,5h1v1h-1zM26,5h1v1h-1zM27,5h1v1h-1zM28,5h1v1h-1zM30,5h1v1h-1zM2,6h1v1h-1zM4,6h1v1h-1zM5,6h1v1h-1zM6,6h1v1h-1zM8,6h1v1h-1zM11,6h1v1h-1zM13,6h1v1h-1zM14,6h1v1h-1zM16,6h1v1h-1zM19,6h1v1h-1zM20,6h1v1h-1zM24,6h1v1h-1zM26,6h1v1h-1zM27,6h1v1h-1zM28,6h1v1h-1zM30,6h1v1h-1zM2,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM11,7h1v1h-1zM12,7h1v1h-1zM14,7h1v1h-1zM15,7h1v1h-1zM16,7h1v1h-1zM18,7h1v1h-1zM24,7h1v1h-1zM30,7h1v1h-1zM2,8h1v1h-1zM3,8h1v1h-1zM4,8h1v1h-1zM5,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM12,8h1v1h-1zM14,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM25,8h1v1h-1zM26,8h1v1h-1zM27,8h1v1h-1zM28,8h1v1h-1zM29,8h1v1h-1zM30,8h1v1h-1zM11,9h1v1h-1zM12,9h1v1h-1zM13,9h1v1h-1zM14,9h1v1h-1zM15,9h1v1h-1zM20,9h1v1h-1zM21,9h1v1h-1zM2,10h1v1h-1zM4,10h1v1h-1zM8,10h1v1h-1zM9,10h1v1h-1zM11,10h1v1h-1zM13,10h1v1h-1zM14,10h1v1h-1zM15,10h1v1h-1zM18,10h1v1h-1zM20,10h1v1h-1zM21,10h1v1h-1zM25,10h1v1h-1zM28,10h1v1h-1zM30,10h1v1h-1zM6,11h1v1h-1zM7,11h1v1h-1zM9,11h1v1h-1zM11,11h1v1h-1zM13,11h1v1h-1zM17,11h1v1h-1zM18,11h1v1h-1zM19,11h1v1h-1zM21,11h1v1h-1zM22,11h1v1h-1zM23,11h1v1h-1zM24,11h1v1h-1zM25,11h1v1h-1zM29,11h1v1h-1zM30,11h1v1h-1zM2,12h1v1h-1zM3,12h1v1h-1zM4,12h1v1h-1zM5,12h1v1h-1zM6,12h1v1h-1zM7,12h1v1h-1zM8,12h1v1h-1zM9,12h1v1h-1zM10,12h1v1h-1zM14,12h1v1h-1zM15,12h1v1h-1zM16,12h1v1h-1zM17,12h1v1h-1zM18,12h1v1h-1zM19,12h1v1h-1zM21,12h1v1h-1zM24,12h1v1h-1zM25,12h1v1h-1zM26,12h1v1h-1zM27,12h1v1h-1zM28,12h1v1h-1zM30,12h1v1h-1zM2,13h1v1h-1zM4,13h1v1h-1zM11,13h1v1h-1zM12,13h1v1h-1zM13,13h1v1h-1zM14,13h1v1h-1zM16,13h1v1h-1zM17,13h1v1h-1zM20,13h1v1h-1zM22,13h1v1h-1zM23,13h1v1h-1zM26,13h1v1h-1zM27,13h1v1h-1zM4,14h1v1h-1zM7,14h1v1h-1zM8,14h1v1h-1zM12,14h1v1h-1zM14,14h1v1h-1zM15,14h1v1h-1zM16,14h1v1h-1zM17,14h1v1h-1zM21,14h1v1h-1zM22,14h1v1h-1zM24,14h1v1h-1zM25,14h1v1h-1zM30,14h1v1h-1zM4,15h1v1h-1zM5,15h1v1h-1zM7,15h1v1h-1zM9,15h1v1h-1zM11,15h1v1h-1zM12,15h1v1h-1zM14,15h1v1h-1zM15,15h1v1h-1zM16,15h1v1h-1zM17,15h1v1h-1zM18,15h1v1h-1zM19,15h1v1h-1zM21,15h1v1h-1zM22,15h1v1h-1zM24,15h1v1h-1zM25,15h1v1h-1zM29,15h1v1h-1zM30,15h1v1h-1zM3,16h1v1h-1zM5,16h1v1h-1zM6,16h1v1h-1zM8,16h1v1h-1zM9,16h1v1h-1zM10,16h1v1h-1zM11,16h1v1h-1zM13,16h1v1h-1zM14,16h1v1h-1zM17,16h1v1h-1zM20,16h1v1h-1zM21,16h1v1h-1zM23,16h1v1h-1zM24,16h1v1h-1zM25,16h1v1h-1zM26,16h1v1h-1zM30,16h1v1h-1zM2,17h1v1h-1zM3,17h1v1h-1zM7,17h1v1h-1zM10,17h1v1h-1zM11,17h1v1h-1zM14,17h1v1h-1zM15,17h1v1h-1zM17,17h1v1h-1zM21,17h1v1h-1zM22,17h1v1h-1zM24,17h1v1h-1zM25,17h1v1h-1zM2,18h1v1h-1zM3,18h1v1h-1zM5,18h1v1h-1zM6,18h1v1h-1zM7,18h1v1h-1zM8,18h1v1h-1zM10,18h1v1h-1zM11,18h1v1h-1zM12,18h1v1h-1zM15,18h1v1h-1zM18,18h1v1h-1zM22,18h1v1h-1zM23,18h1v1h-1zM24,18h1v1h-1zM30,18h1v1h-1zM4,19h1v1h-1zM5,19h1v1h-1zM6,19h1v1h-1zM7,19h1v1h-1zM17,19h1v1h-1zM18,19h1v1h-1zM21,19h1v1h-1zM24,19h1v1h-1zM25,19h1v1h-1zM28,19h1v1h-1zM29,19h1v1h-1zM30,19h1v1h-1zM2,20h1v1h-1zM3,20h1v1h-1zM6,20h1v1h-1zM7,20h1v1h-1zM8,20h1v1h-1zM10,20h1v1h-1zM15,20h1v1h-1zM16,20h1v1h-1zM17,20h1v1h-1zM19,20h1v1h-1zM20,20h1v1h-1zM21,20h1v1h-1zM26,20h1v1h-1zM27,20h1v1h-1zM30,20h1v1h-1zM4,21h1v1h-1zM5,21h1v1h-1zM7,21h1v1h-1zM12,21h1v1h-1zM13,21h1v1h-1zM16,21h1v1h-1zM17,21h1v1h-1zM18,21h1v1h-1zM20,21h1v1h-1zM22,21h1v1h-1zM24,21h1v1h-1zM26,21h1v1h-1zM2,22h1v1h-1zM3,22h1v1h-1zM5,22h1v1h-1zM7,22h1v1h-1zM8,22h1v1h-1zM11,22h1v1h-1zM13,22h1v1h-1zM15,22h1v1h-1zM16,22h1v1h-1zM18,22h1v1h-1zM22,22h1v1h-1zM23,22h1v1h-1zM24,22h1v1h-1zM25,22h1v1h-1zM26,22h1v1h-1zM27,22h1v1h-1zM29,22h1v1h-1zM10,23h1v1h-1zM12,23h1v1h-1zM13,23h1v1h-1zM15,23h1v1h-1zM16,23h1v1h-1zM17,23h1v1h-1zM19,23h1v1h-1zM22,23h1v1h-1zM26,23h1v1h-1zM27,23h1v1h-1zM28,23h1v1h-1zM30,23h1v1h-1zM2,24h1v1h-1zM3,24h1v1h-1zM4,24h1v1h-1zM5,24h1v1h-1zM6,24h1v1h-1zM7,24h1v1h-1zM8,24h1v1h-1zM10,24h1v1h-1zM12,24h1v1h-1zM13,24h1v1h-1zM17,24h1v1h-1zM22,24h1v1h-1zM24,24h1v1h-1zM26,24h1v1h-1zM30,24h1v1h-1zM2,25h1v1h-1zM8,25h1v1h-1zM11,25h1v1h-1zM13,25h1v1h-1zM14,25h1v1h-1zM15,25h1v1h-1zM18,25h1v1h-1zM21,25h1v1h-1zM22,25h1v1h-1zM26,25h1v1h-1zM29,25h1v1h-1zM2,26h1v1h-1zM4,26h1v1h-1zM5,26h1v1h-1zM6,26h1v1h-1zM8,26h1v1h-1zM11,26h1v1h-1zM12,26h1v1h-1zM13,26h1v1h-1zM15,26h1v1h-1zM17,26h1v1h-1zM18,26h1v1h-1zM21,26h1v1h-1zM22,26h1v1h-1zM23,26h1v1h-1zM24,26h1v1h-1zM25,26h1v1h-1zM26,26h1v1h-1zM27,26h1v1h-1zM30,26h1v1h-1zM2,27h1v1h-1zM4,27h1v1h-1zM5,27h1v1h-1zM6,27h1v1h-1zM8,27h1v1h-1zM11,27h1v1h-1zM13,27h1v1h-1zM14,27h1v1h-1zM15,27h1v1h-1zM17,27h1v1h-1zM18,27h1v1h-1zM19,27h1v1h-1zM21,27h1v1h-1zM22,27h1v1h-1zM23,27h1v1h-1zM26,27h1v1h-1zM27,27h1v1h-1zM28,27h1v1h-1zM30,27h1v1h-1zM2,28h1v1h-1zM4,28h1v1h-1zM5,28h1v1h-1zM6,28h1v1h-1zM8,28h1v1h-1zM10,28h1v1h-1zM11,28h1v1h-1zM12,28h1v1h-1zM13,28h1v1h-1zM14,28h1v1h-1zM17,28h1v1h-1zM18,28h1v1h-1zM19,28h1v1h-1zM20,28h1v1h-1zM23,28h1v1h-1zM26,28h1v1h-1zM29,28h1v1h-1zM30,28h1v1h-1zM2,29h1v1h-1zM8,29h1v1h-1zM11,29h1v1h-1zM12,29h1v1h-1zM14,29h1v1h-1zM16,29h1v1h-1zM17,29h1v1h-1zM18,29h1v1h-1zM20,29h1v1h-1zM22,29h1v1h-1zM25,29h1v1h-1zM26,29h1v1h-1zM27,29h1v1h-1zM2,30h1v1h-1zM3,30h1v1h-1zM4,30h1v1h-1zM5,30h1v1h-1zM6,30h1v1h-1zM7,30h1v1h-1zM8,30h1v1h-1zM10,30h1v1h-1zM11,30h1v1h-1zM15,30h1v1h-1zM18,30h1v1h-1zM22,30h1v1h-1zM26,30h1v1h-1zM27,30h1v1h-1zM30,30h1v1h-1z" fill="#0d1117"/></svg>
-            <p><a href="https://github.com/erica-janine/krios"><b>github.com/erica-janine/krios</b></a><br>Apache-2.0. Live runs need funded Anthropic and xAI API accounts. Offline mock mode is free.<br>Latest release: <a class="krios-version" href="https://github.com/erica-janine/krios/releases/tag/v1.2.0" aria-label="Latest release v1.2.0 on GitHub">v1.2.0</a></p>
+        <div class="evo-card">
+          <img class="evo-ico" src="assets/brand/krios-icon-dark.png" alt="" aria-hidden="true">
+          <div class="evo-copy">
+            <p class="q">Curious how the design got here?</p>
+            <a class="go" href="evolution.html">See how KRIOS evolved<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
           </div>
         </div>
       </div>
@@ -820,6 +834,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
       <li><a href="https://github.com/erica-janine/krios/releases">Releases</a><span class="u">github.com/erica-janine/krios/releases</span><p>Release notes for each version. Latest: <a class="krios-version" href="https://github.com/erica-janine/krios/releases/tag/v1.2.0" aria-label="Latest release v1.2.0 on GitHub">v1.2.0</a></p></li>
       <li><a href="https://github.com/erica-janine/krios/tree/main/docs">Docs folder</a><span class="u">github.com/erica-janine/krios/tree/main/docs</span><p>Design notes, the runbook, and testing notes.</p></li>
       <li><a href="evolution.html">How the design evolved</a><span class="u">evolution.html</span><p>How the KRIOS design changed over time, and why.</p></li>
+      <li><a href="references.html">References</a><span class="u">references.html</span><p>Every source cited in the project, in one list.</p></li>
       <li class="ext"><a href="https://cloudsecurityalliance.org/blog/2025/02/06/agentic-ai-threat-modeling-framework-maestro">MAESTRO threat-modeling framework</a><span class="u">cloudsecurityalliance.org</span><p>Huang, K. (2025). <i>Agentic AI Threat Modeling Framework: MAESTRO.</i> Cloud Security Alliance blog, Feb 6, 2025.</p></li>
       <li class="ext"><a href="https://openalex.org">OpenAlex</a><span class="u">openalex.org</span><p>The open catalog of scholarly works that Shuriken searches.</p></li>
       <li class="ext"><a href="https://www.zotero.org">Zotero</a><span class="u">zotero.org</span><p>The reference manager whose library Shuriken reads (search and fetch only).</p></li>
@@ -835,7 +850,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
     </div>
   </div>
   <div class="takeaway"><span class="t">Takeaway</span><p>Start with the README, then the design, runbook, and testing notes in the docs folder.</p><span class="qa">Questions?</span></div>
-  <aside class="notes-src"><p>Point people to where to start: the README first for the overview and setup, then the docs folder (design notes, runbook, testing notes) for how the governance works and how it was tested.</p><p>The release page always shows the current version. MAESTRO, OpenAlex, and Zotero are the outside references behind slides 6 and 17.</p></aside>
+  <aside class="notes-src"><p>Point people to where to start: the README first for the overview and setup, then the docs folder (design notes, runbook, testing notes) for how the governance works and how it was tested.</p><p>The release page always shows the current version. MAESTRO, OpenAlex, and Zotero are the outside references behind slides 6 and 17. The References link opens the full list of everything the project cites.</p></aside>
   <img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true">
   <footer class="sfoot"><span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span><span>18 / 18</span></footer>
 </section>
