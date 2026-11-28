@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the design evolved · KRIOS</title>
+<meta name="description" content="How the KRIOS design changed over six stages, from a single research-agent idea to the released v1.2.0.">
+<style>
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-Variable.ttf") format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Oxanium";src:url("assets/fonts/Oxanium-Variable.ttf") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url("assets/fonts/JetBrainsMono-Variable.ttf") format("truetype");font-weight:100 800;font-display:swap}
+:root{
+  --bg:#0d1117;--bg2:#0f1620;--panel:#121b25;--panel2:#16222e;--line:#26394a;
+  --text:#e6edf3;--muted:#a9bcc6;--cyan:#7ee8f2;--teal:#6edce8;--deep:#0a5c6c;--deep2:#0e4a58;
+  --lime:#a6e36a;--amber:#f2c46d;--flag:#f0a090;--high:#7fd0a6;--med:#8bb4e8;--low:#f0b27a;
+  --focus:#ffd166;
+  --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:"Oxanium","Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;color:var(--text);font-family:var(--sans);font-size:18px;line-height:1.55;
+  background:radial-gradient(1200px 600px at 85% -10%,rgba(126,232,242,.08),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(166,227,106,.05),transparent 60%),var(--bg);background-attachment:fixed}
+body::before{content:"";position:fixed;left:0;top:0;bottom:0;width:6px;background:linear-gradient(var(--cyan),var(--deep),var(--lime));z-index:1}
+a{color:var(--cyan)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-9999px;top:8px;z-index:50;background:var(--focus);color:#000;padding:8px 12px;border-radius:6px}
+.skip:focus{left:14px}
+b,strong{color:#fff;font-weight:650}
+code{font-family:var(--mono);font-size:.86em;color:var(--cyan);background:rgba(126,232,242,.08);padding:1px 6px;border-radius:4px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 32px 0 40px}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0 0}
+.back{display:inline-flex;align-items:center;gap:8px;font:600 16px var(--sans);color:var(--text);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:44px}
+.back:hover{border-color:var(--cyan)}
+.back svg{width:18px;height:18px}
+.corner-mark{height:60px;width:auto;opacity:.9}
+
+/* hero */
+header.hero{padding:30px 0 10px}
+.kicker{font-family:var(--display);font-size:16px;letter-spacing:.18em;text-transform:uppercase;color:var(--teal);margin:0 0 6px;font-weight:600}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(36px,5.4vw,56px);line-height:1.08;margin:0 0 18px;color:#f2fbfd;letter-spacing:.01em}
+.lead{font-size:21px;line-height:1.5;margin:0 0 14px;max-width:62ch}
+.concl{margin:22px 0 0;font-size:20px;line-height:1.45;color:#fff;font-weight:600;border-left:5px solid var(--lime);padding:8px 0 8px 18px;background:linear-gradient(90deg,rgba(166,227,106,.08),transparent)}
+.srcnote{font-size:15px;color:var(--muted);margin:14px 0 0}
+
+/* jump nav */
+nav.jump{margin:28px 0 10px}
+nav.jump h2{font:600 14px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+nav.jump ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+nav.jump a{display:inline-block;font-size:15px;font-weight:600;text-decoration:none;color:#e9fbfd;padding:7px 12px;border-radius:8px;background:rgba(126,232,242,.10);border:1px solid rgba(126,232,242,.4);min-height:36px}
+nav.jump a:hover{background:rgba(126,232,242,.2)}
+nav.jump a.land{background:rgba(166,227,106,.12);border-color:rgba(166,227,106,.5)}
+
+/* timeline */
+.timeline{list-style:none;margin:34px 0 0;padding:0;position:relative}
+.timeline::before{content:"";position:absolute;left:23px;top:6px;bottom:6px;width:3px;border-radius:2px;background:linear-gradient(var(--cyan),var(--deep) 70%,var(--lime))}
+.stage{position:relative;padding:0 0 46px 72px;scroll-margin-top:20px}
+.node{position:absolute;left:0;top:0;width:49px;height:49px;border-radius:50%;background:var(--panel2);border:2px solid var(--cyan);display:flex;align-items:center;justify-content:center;font:700 20px var(--display);color:var(--cyan);box-shadow:0 0 0 6px var(--bg)}
+.stage.land .node{border-color:var(--lime);color:var(--lime)}
+.when{font:600 14px var(--mono);color:var(--muted);letter-spacing:.04em;margin:0 0 2px}
+.stage h2{font-family:var(--display);font-size:clamp(26px,3.4vw,34px);line-height:1.15;color:#f2fbfd;margin:0 0 16px;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 20px}
+.card h3{font-family:var(--display);font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin:0 0 8px;font-weight:600}
+.card.change h3{color:var(--amber)}
+.card.why h3{color:var(--lime)}
+.card p{margin:0 0 10px;font-size:16.5px;line-height:1.5}
+.card p:last-child{margin-bottom:0}
+.card ul{margin:0;padding-left:20px;font-size:16.5px;line-height:1.5}
+.card li{margin:0 0 6px}
+.card li:last-child{margin-bottom:0}
+.take{margin:14px 0 0;padding:12px 18px;border-radius:10px;background:linear-gradient(90deg,rgba(10,92,108,.55),rgba(14,74,88,.2));border:1px solid rgba(126,232,242,.3);display:flex;gap:14px;align-items:baseline}
+.take .t{font:700 13px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--lime);flex:none}
+.take p{margin:0;font-size:18px;font-weight:600;color:#fff;line-height:1.4}
+.loop{font-family:var(--mono);font-size:14.5px;color:var(--cyan);background:rgba(126,232,242,.06);border:1px solid rgba(126,232,242,.25);border-radius:8px;padding:8px 12px;margin:0 0 10px;line-height:1.5}
+
+/* releases */
+.rel{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:0 0 20px}
+.rel .card h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rel .card h3 span{font:600 13px var(--mono);letter-spacing:0;text-transform:none;color:var(--muted)}
+table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:16px;line-height:1.45;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.tcap{font:600 16px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin:0 0 10px}
+table.t th{font-family:var(--display);text-align:left;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);padding:10px 14px;border-bottom:2px solid var(--deep);background:var(--panel2)}
+table.t td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+table.t tr:last-child td{border-bottom:0}
+table.t tr:nth-child(even) td{background:rgba(255,255,255,.02)}
+table.t td:first-child{font-weight:650;color:#fff}
+.tablewrap{overflow-x:auto;margin:6px 0 0}
+
+footer.foot{border-top:1px solid var(--line);margin:20px 0 0;padding:22px 0 40px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;font-size:15px;color:var(--muted)}
+footer.foot .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);letter-spacing:.14em}
+footer.foot img{height:24px;width:auto}
+
+@media (max-width:900px){
+  .grid,.rel{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  body{font-size:17px}
+  .wrap{padding:0 18px 0 24px}
+  .corner-mark{height:44px}
+  .timeline::before{left:15px}
+  .node{width:33px;height:33px;font-size:15px}
+  .stage{padding-left:48px}
+  .take{flex-direction:column;gap:4px}
+  .lead{font-size:19px}
+}
+@media print{
+  body{background:var(--bg);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .back,nav.jump{display:none}
+  .stage{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the timeline</a>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Back to the deck</a>
+    <img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true">
+  </div>
+
+  <header class="hero">
+    <p class="kicker">KRIOS · Design history</p>
+    <h1>How the design evolved</h1>
+    <p class="lead">KRIOS started as a plan for one research agent. The design then went through six stages before the first public release. This page shows each stage. For each one it covers what the design was, what changed, and why the change helped.</p>
+    <p class="lead">The last section shows where the design landed in releases v1.0.0 through v1.2.0. It also lists the places where the shipped system differs from an earlier plan.</p>
+    <p class="concl">One rule held from the first stage to the last. The LLM reasons and code governs.</p>
+    <p class="srcnote">Sources: Erica Henson’s written design checkpoints from October and November 2026, and the public <a href="https://github.com/erica-janine/krios/blob/main/CHANGELOG.md">KRIOS changelog</a>.</p>
+  </header>
+
+  <nav class="jump" aria-label="Jump to a stage">
+    <h2>Jump to</h2>
+    <ol>
+      <li><a href="#stage-1">1 · Research-agent idea</a></li>
+      <li><a href="#stage-2">2 · Reasoning loop</a></li>
+      <li><a href="#stage-3">3 · Retrieval</a></li>
+      <li><a href="#stage-4">4 · Tree search</a></li>
+      <li><a href="#stage-5">5 · Four agents</a></li>
+      <li><a href="#stage-6">6 · Guardrails</a></li>
+      <li><a class="land" href="#landed">Where it landed</a></li>
+    </ol>
+  </nav>
+
+  <main id="main">
+  <ol class="timeline">
+
+    <li class="stage" id="stage-1" aria-labelledby="h-1">
+      <span class="node" aria-hidden="true">1</span>
+      <p class="when">October 2026</p>
+      <h2 id="h-1">Stage 1: the research-agent idea</h2>
+      <div class="grid">
+        <section class="card" aria-label="The design">
+          <h3>The design</h3>
+          <p>An evidence-governed research assistant for one researcher. It would search public sources, judge them, pull out evidence, and write a synthesis that traces back to its sources.</p>
+          <p>The work was split into ten separate actions, from reading the question to writing the synthesis.</p>
+        </section>
+        <section class="card change" aria-label="The key change">
+          <h3>The key change</h3>
+          <p>The task became a feedback loop instead of one prompt. A weak source or a conflict sends the agent back to plan or search again.</p>
+          <p>Finding a source does not make it evidence. The loop stops when the evidence meets a set bar. Code stores the records and enforces the workflow rules.</p>
+        </section>
+        <section class="card why" aria-label="Why it helped">
+          <h3>Why it helped</h3>
+          <p>A single model can write a convincing answer with no reliable link between each claim and its source. Separate steps make each part of the work visible.</p>
+          <p>Hard calls go to the researcher. The human must know, not guess, what the machine produced.</p>
+        </section>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>The goal was a research process a person can inspect.</p></div>
+    </li>
+
+    <li class="stage" id="stage-2" aria-labelledby="h-2">
+      <span class="node" aria-hidden="true">2</span>
+      <p class="when">October 2026</p>
+      <h2 id="h-2">Stage 2: a named reasoning loop</h2>
+      <div class="grid">
+        <section class="card" aria-label="The design">
+          <h3>The design</h3>
+          <p class="loop">Goal → Plan → Act → Observe → Evaluate → Update → Continue, Escalate, or Stop</p>
+          <p>The loop follows the <a href="https://arxiv.org/abs/2210.03629">ReAct pattern</a>, where reasoning guides tool use and results shape the next step.</p>
+        </section>
+        <section class="card change" aria-label="The key change">
+          <h3>The key change</h3>
+          <ul>
+            <li>A tool result is an observation. It is not evidence until it is evaluated.</li>
+            <li>Memory has two layers. Working state covers the current task. A structured store keeps sources, evidence, and claim links across sessions.</li>
+            <li>Escalate became an explicit outcome next to Continue and Stop.</li>
+          </ul>
+        </section>
+        <section class="card why" aria-label="Why it helped">
+          <h3>Why it helped</h3>
+          <p>The main failure to prevent was unsupported synthesis. That is a fluent answer that hides weak evidence.</p>
+          <p>A chat transcript is not a reliable evidence store. Structured records keep the trail intact and stop the agent from repeating searches.</p>
+        </section>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>Each step became observable, and memory became records instead of chat history.</p></div>
+    </li>
+
+    <li class="stage" id="stage-3" aria-labelledby="h-3">
+      <span class="node" aria-hidden="true">3</span>
+      <p class="when">November 2026</p>
+      <h2 id="h-3">Stage 3: grounding in retrieval</h2>
+      <div class="grid">
+        <section class="card" aria-label="The design">
+          <h3>The design</h3>
+          <p>Source discovery used public scholarly APIs. OpenAlex was the main source. arXiv would add open full text. The researcher’s own Zotero library would add sources she had already chosen.</p>
+          <p>Text is split by section and paragraph and embedded with a small local model. The vectors sit in the same SQLite file as the sources and evidence, using sqlite-vec.</p>
+        </section>
+        <section class="card change" aria-label="The key change">
+          <h3>The key change</h3>
+          <p>A concrete sufficiency rule. A key claim needed at least two independent credible sources and no unresolved contradiction.</p>
+          <p>One store holds both the vectors and the provenance. Chroma was kept as a fallback if search slowed down. Licensed content was kept out of anything public.</p>
+        </section>
+        <section class="card why" aria-label="Why it helped">
+          <h3>Why it helped</h3>
+          <p>The main risk was false corroboration. Search can return many chunks from one paper, or a preprint and its published version, and count them as separate sources.</p>
+          <p>Results are deduplicated by DOI and OpenAlex work ID. Related works count once. Weak support triggers a follow-up search or goes to the researcher.</p>
+        </section>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>Every claim now had to point to a real excerpt in an identifiable work.</p></div>
+    </li>
+
+    <li class="stage" id="stage-4" aria-labelledby="h-4">
+      <span class="node" aria-hidden="true">4</span>
+      <p class="when">November 2026</p>
+      <h2 id="h-4">Stage 4: bounded tree search</h2>
+      <div class="grid">
+        <section class="card" aria-label="The design">
+          <h3>The design</h3>
+          <p><a href="https://arxiv.org/abs/2305.10601">Tree-of-Thought</a> reasoning in two places only. One was planning how to split the question into searches. The other was explaining a conflict between sources.</p>
+          <p>The planned stack was CrewAI for a Planner agent and a Critic agent, LangChain for the control loop, and an MCP server for shared state.</p>
+        </section>
+        <section class="card change" aria-label="The key change">
+          <h3>The key change</h3>
+          <p>Beam search with a beam of two and three new options per step. Planning went to a depth of three, with at most 15 plans.</p>
+          <p>Scores were 80 percent code checks and 20 percent Critic. Plans under 0.40 were dropped. A plan needed 0.70 to be chosen. Everything else stayed linear, including the synthesis.</p>
+        </section>
+        <section class="card why" aria-label="Why it helped">
+          <h3>Why it helped</h3>
+          <p>A single chain of thought commits to its first framing. Evidence found inside one narrow framing tends to agree with itself and can look like corroboration.</p>
+          <p>The beam keeps two framings alive at a fixed cost. Every dropped branch is logged with its reason.</p>
+        </section>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>Branching went only where an early wrong choice would shape everything after it.</p></div>
+    </li>
+
+    <li class="stage" id="stage-5" aria-labelledby="h-5">
+      <span class="node" aria-hidden="true">5</span>
+      <p class="when">November 2026</p>
+      <h2 id="h-5">Stage 5: four agents and a lean review</h2>
+      <div class="grid">
+        <section class="card" aria-label="The design">
+          <h3>The design</h3>
+          <p>Four LLM agents under a code controller: Researcher, Extractor-Evaluator, Critic, and Synthesizer. The Critic is read-only and runs on a different model family.</p>
+          <p>Sources get tiers T1 to T3. Claims get grades. Every demotion or exclusion is logged with a reason code.</p>
+        </section>
+        <section class="card change" aria-label="The key change">
+          <h3>The key change</h3>
+          <p>A lean review kept only what source fidelity or tiering depends on.</p>
+          <ul>
+            <li>The Planner merged into the Researcher. The plan is frozen and waits for the researcher’s approval.</li>
+            <li>High now needs three independent T1 or T2 sources instead of two.</li>
+            <li>Plan search dropped to depth two, with at most nine plans.</li>
+            <li>The conflict search became one Critic brief that never rules.</li>
+            <li>CrewAI was dropped. MCP and Chroma were deferred.</li>
+          </ul>
+        </section>
+        <section class="card why" aria-label="Why it helped">
+          <h3>Why it helped</h3>
+          <p>One agent that plans, searches, and judges its own evidence tends to confirm itself. Separate roles fix that.</p>
+          <p>With three sources, one duplicate or weak source can no longer complete a pair. A real conflict is a matter of interpretation, so it goes to the researcher. The cuts removed parts, not checks.</p>
+        </section>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>The design got smaller and the evidence bar went up.</p></div>
+    </li>
+
+    <li class="stage" id="stage-6" aria-labelledby="h-6">
+      <span class="node" aria-hidden="true">6</span>
+      <p class="when">November 2026</p>
+      <h2 id="h-6">Stage 6: guardrails and human checkpoints</h2>
+      <div class="grid">
+        <section class="card" aria-label="The design">
+          <h3>The design</h3>
+          <p>The project took two names. KRIOS is the platform. Shuriken is the multi-agent system that runs on it.</p>
+          <p>The worst failure is a wrong answer that looks right. Shuriken reads public sources and hands a draft to the researcher. It sends and publishes nothing.</p>
+        </section>
+        <section class="card change" aria-label="The key change">
+          <h3>The key change</h3>
+          <ul>
+            <li>Policy lives in versioned config and code, not in prompts.</li>
+            <li>Only the Researcher has network tools. No agent can write to the evidence store.</li>
+            <li>Retrieved text is treated as data and scanned for planted instructions. A hit is quarantined as <code>SUSPECT_CONTENT</code>.</li>
+            <li>Each check result goes to one of four lanes: pass and log, flag, hold, or block or stop.</li>
+            <li>Plan approval waits for the researcher. Other holds go to a review queue as decision cards. Each run has a budget.</li>
+          </ul>
+        </section>
+        <section class="card why" aria-label="Why it helped">
+          <h3>Why it helped</h3>
+          <p>An instruction hidden in a source cannot change the rules. An agent with no write tool cannot write, whatever its input says.</p>
+          <p>Every routing decision traces back to a rule. The researcher’s time goes to scope and interpretation. A planned golden set of ten public questions would measure whether the controls work.</p>
+        </section>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>Safety came from tool limits and logged rules, not from trusting the model.</p></div>
+    </li>
+
+    <li class="stage land" id="landed" aria-labelledby="h-7">
+      <span class="node" aria-hidden="true">✓</span>
+      <p class="when">November 27 to 28, 2026</p>
+      <h2 id="h-7">Where it landed: v1.0.0 to v1.2.0</h2>
+      <div class="rel">
+        <section class="card" aria-label="Version 1.0.0">
+          <h3>v1.0.0 <span>Nov 27, 2026</span></h3>
+          <ul>
+            <li>Four agents under a code controller.</li>
+            <li>Plans are frozen and hashed. Nothing is searched until the researcher approves.</li>
+            <li>High needs three independent, credible T1 or T2 sources.</li>
+            <li>Nine reason codes and append-only status changes in a SQLite store, with replay.</li>
+            <li>OpenAlex and Zotero retrieval, a per-run budget, and 202 offline tests.</li>
+          </ul>
+        </section>
+        <section class="card" aria-label="Version 1.1.0">
+          <h3>v1.1.0 <span>Nov 27, 2026</span></h3>
+          <ul>
+            <li>Code checks that every part of the question is covered by the plan.</li>
+            <li>A scope edit triggers a new plan for approval.</li>
+            <li>Runs can resume after a crash.</li>
+            <li>Works can be identified by arXiv, ACL Anthology, or OpenAlex IDs.</li>
+            <li><code>NO_TEXT</code> became the tenth reason code.</li>
+          </ul>
+        </section>
+        <section class="card" aria-label="Version 1.2.0">
+          <h3>v1.2.0 <span>Nov 28, 2026</span></h3>
+          <ul>
+            <li>Fixes from the golden-set runs.</li>
+            <li>A source keeps the best tier it earned.</li>
+            <li>A claim stays contested after the researcher records a decision.</li>
+            <li>The researcher can submit a hand-edited draft. It passes the same checks.</li>
+            <li><code>NO_STANCE</code> became the eleventh reason code. Reports are dark by default.</li>
+          </ul>
+        </section>
+      </div>
+      <p class="concl" style="margin:0 0 22px">The deck calls this governance discipline the Jackline. It is the line Shuriken clips into.</p>
+      <h3 class="tcap" id="cmp">Earlier plans compared with the release</h3>
+      <div class="tablewrap">
+      <table class="t" aria-labelledby="cmp">
+        <thead><tr><th scope="col">Item</th><th scope="col">Earlier plan</th><th scope="col">In the release</th></tr></thead>
+        <tbody>
+          <tr><td>CrewAI</td><td>Chosen for the Planner and Critic agents (stage 4)</td><td>Dropped in stage 5. Not used.</td></tr>
+          <tr><td>LangChain</td><td>Chosen for agent calls and the control loop (stages 4 to 6)</td><td>Not used. Agents call models through the KRIOS LLM wrapper with typed outputs.</td></tr>
+          <tr><td>MCP state server</td><td>Shared state for both frameworks (stage 4)</td><td>Deferred. The controller reads and writes the SQLite store directly.</td></tr>
+          <tr><td>Conflict tree search</td><td>A scored search for each conflict (stage 4)</td><td>Replaced by one Critic brief that never rules.</td></tr>
+          <tr><td>Plan search depth</td><td>Three levels, up to 15 plans (stage 4)</td><td>Two levels, beam of two, up to nine plans.</td></tr>
+          <tr><td>arXiv</td><td>A full-text source of its own (stages 3 to 6)</td><td>Not a separate source. An arXiv ID is used to match and identify works.</td></tr>
+          <tr><td>Sufficiency bar</td><td>Two independent sources (stages 3 and 4)</td><td>Three independent T1 or T2 sources.</td></tr>
+          <tr><td>Reason codes</td><td>Twelve, cut to eight, then nine (stages 5 and 6)</td><td>Eleven.</td></tr>
+          <tr><td>Embeddings</td><td>A small local model (stage 3)</td><td>Still an option. The default is a simple built-in embedder so tests need no download.</td></tr>
+          <tr><td>Chroma</td><td>Fallback vector store (stages 3 to 6)</td><td>Deferred. The interface exists but is not built.</td></tr>
+          <tr><td>Plan hash</td><td>Not in the checkpoints</td><td>Added in v1.0.0. The approved plan is hashed.</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <div class="take"><span class="t">Takeaway</span><p>The release kept every evidence check and shipped with fewer frameworks than planned.</p></div>
+    </li>
+
+  </ol>
+  </main>
+
+  <footer class="foot">
+    <span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span>
+    <span><a href="index.html">Back to the deck</a> · <a href="https://github.com/erica-janine/krios">github.com/erica-janine/krios</a></span>
+  </footer>
+</div>
+</body>
+</html>
