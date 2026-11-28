@@ -3,6 +3,17 @@
 Setup for a local checkout. Tests do not need the keys below. A live retrieval
 or model call does.
 
+> [!IMPORTANT]
+> **Running KRIOS costs money**
+>
+> A live run (`KRIOS_LLM=live`) calls paid Anthropic and xAI APIs
+> (`claude-opus-5-5`, `claude-sonnet-5-5`, and `grok-4.7`). You need
+> funded API accounts on both providers, plus `ANTHROPIC_API_KEY` and
+> `XAI_API_KEY`. A Claude Pro or Max plan, or a Grok/X subscription,
+> does not cover API usage. The shipped per-run ceiling is
+> `per_run_cost_ceiling_usd = 5.0`. Mock mode and `pytest` run free
+> without keys. See the cost notice in the [README](../README.md).
+
 ## Python environment
 
 Requires Python 3.11 or newer.

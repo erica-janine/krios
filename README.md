@@ -21,6 +21,39 @@ rules, and the LLM wrapper. Later it will add an evaluation harness and further
 research, synthesis, reporting, and submission tools. The Python package remains
 `krios`.
 
+> [!IMPORTANT]
+> **Running KRIOS costs money**
+>
+> Live runs call paid APIs from two providers: Anthropic (Claude Opus
+> `claude-opus-5-5` for the Researcher and Synthesizer, Claude Sonnet
+> `claude-sonnet-5-5` for the Extractor-Evaluator) and xAI (Grok
+> `grok-4.7` for the Critic). You need funded API accounts with both,
+> plus the `ANTHROPIC_API_KEY` and `XAI_API_KEY` environment variables.
+>
+> API billing is separate from consumer subscriptions. A Claude Pro or
+> Max plan, or a Grok/X subscription, does not cover API usage. Fund
+> credits at the [Anthropic Console](https://console.anthropic.com/settings/billing)
+> and the [xAI Console](https://console.x.ai). Turn on auto-reload or
+> keep enough balance; a run stops if a provider rejects calls for low
+> credit.
+>
+> Observed cost: a full reference run cost about US$1.81 (about 19
+> minutes). A broader run passed US$2.98 before it was stopped. Cost
+> varies with question breadth, sources, and follow-up rounds.
+>
+> Code enforces a hard per-run budget ceiling of
+> `per_run_cost_ceiling_usd = 5.0` in
+> [`config/policy.toml`](config/policy.toml), checked before every model
+> call. An optional follow-up budget can be granted with
+> `--allow-follow-ups` and `--follow-up-budget` on `krios approve-plan`
+> or `krios decide`. The shipped policy leaves the follow-up envelope
+> off (`follow_up_envelope = false`).
+>
+> Mock and offline mode, and the test suite, run free without keys. The
+> default is mock: `KRIOS_LLM` selects live clients only when it is set
+> to `live`. Any other value, including unset, selects the mock
+> (`os.environ.get("KRIOS_LLM", "mock")`).
+
 ## Shuriken
 
 <picture>
@@ -139,12 +172,15 @@ pytest
 ```
 
 `pytest` does not call a model or the network. Keys are not stored in the
-repo. See [`docs/runbook.md`](docs/runbook.md) for the environment variables
-used by a live run (`ANTHROPIC_API_KEY`, `XAI_API_KEY`, `ZOTERO_API_KEY`,
-`ZOTERO_LIBRARY_ID`, and `OPENALEX_MAILTO`). The OpenAlex polite-pool address
-can also be set as `retrieval.openalex_mailto` or `--openalex-mailto`. The
-environment variable overrides the policy value, and the flag overrides both.
-The shipped policy leaves the address empty. See
+repo. A live run bills paid Anthropic and xAI APIs and needs funded
+accounts on both; see the cost notice above. See
+[`docs/runbook.md`](docs/runbook.md) for the environment variables used
+by a live run (`ANTHROPIC_API_KEY`, `XAI_API_KEY`, `ZOTERO_API_KEY`,
+`ZOTERO_LIBRARY_ID`, and `OPENALEX_MAILTO`). The OpenAlex polite-pool
+address can also be set as `retrieval.openalex_mailto` or
+`--openalex-mailto`. The environment variable overrides the policy
+value, and the flag overrides both. The shipped policy leaves the
+address empty. See
 [`config/openalex.example.toml`](config/openalex.example.toml) for the
 placeholder `you@example.com`. Do not commit a real address.
 
