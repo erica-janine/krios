@@ -4,6 +4,15 @@ All notable changes to KRIOS are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Documentation
+
+- Added a prominent cost callout in the README and a short mirror in the
+  runbook: live runs require funded Anthropic and xAI API accounts,
+  separate from consumer subscriptions, with observed run costs and the
+  shipped `per_run_cost_ceiling_usd` of 5.0.
+
 ## [1.0.0] - 2026-11-27
 
 First public release of KRIOS and its first component, Shuriken: an
