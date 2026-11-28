@@ -21,6 +21,7 @@ env/
 .coverage
 htmlcov/
 reports/
+!examples/reports/
 
 # Local data, run logs, secrets
 *.sqlite

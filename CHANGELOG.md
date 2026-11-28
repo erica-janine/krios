@@ -8,6 +8,15 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Documentation
 
+- Added `docs/evaluation.md` (evaluation criteria, how the golden set is built,
+  and the ten-run scorecard with expected and actual outcomes, grades, flags,
+  and costs, $11.56 in total) with three charts under `docs/evaluation/`.
+- Added nine sample reports under `examples/reports/` with an index in
+  `examples/README.md`. The approver's name is replaced with "the researcher";
+  the reports are otherwise unedited.
+- Added a "Problem and who it's for" section to the README, and linked the
+  evaluation and the examples from the README layout, roadmap, and
+  documentation list.
 - Added the MAESTRO threat mapping for v1.2.0
   (`docs/security/maestro-threat-mapping.md`, summary image
   `docs/security/maestro-summary.png`): 64 threats across the seven MAESTRO
