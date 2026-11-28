@@ -6,6 +6,18 @@ follows [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Documentation
+
+- Added the MAESTRO threat mapping for v1.2.0
+  (`docs/security/maestro-threat-mapping.md`, summary image
+  `docs/security/maestro-summary.png`): 64 threats across the seven MAESTRO
+  layers and cross-layer (30 Implemented, 28 Partial, 6 Gap), each traced to
+  code and tests, with the remaining Partial and Gap items as a hardening
+  roadmap. The README roadmap now links to it.
+- Added `docs/jackline.md`, which defines the Jackline, the KRIOS platform
+  governance discipline, and maps it to platform mechanisms. Linked from the
+  README and the design notes.
+
 ## [1.2.0] - 2026-11-28
 
 Governance fixes from the golden-set runs, a recorded contradiction decision

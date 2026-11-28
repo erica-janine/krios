@@ -124,6 +124,9 @@ docs/
   design.md                     design summary, including what P1 through P4 implement
   runbook.md                    environment, secrets, tests, and mock and live question runs
   testing.md                    test catalog, CI records, and release snapshots
+  jackline.md                   the Jackline: KRIOS platform governance discipline
+  security/
+    maestro-threat-mapping.md   MAESTRO threat mapping and hardening roadmap (v1.2.0)
 ```
 
 ## Setup
@@ -263,12 +266,11 @@ types; that choice is still open.
 
 ## Roadmap and known limitations
 
-- **MAESTRO mapping.** Mapping KRIOS controls to the MAESTRO agentic-AI
-  threat-modeling framework is not part of the current release. It is planned
-  for a future release. The test catalog in [`docs/testing.md`](docs/testing.md)
-  tags some tests with the MAESTRO layer they most clearly belong to, as a
-  reading aid. Those tags are not a control mapping, a threat model, or a
-  claim of MAESTRO coverage.
+- **MAESTRO mapping.** The [MAESTRO threat mapping](docs/security/maestro-threat-mapping.md)
+  maps KRIOS Shuriken controls to the MAESTRO agentic-AI threat-modeling
+  framework, threat by threat, against v1.2.0. Its remaining Partial and Gap
+  items form the hardening roadmap. The MAESTRO layer tags in
+  [`docs/testing.md`](docs/testing.md) are a reading aid, not the mapping.
 - **Golden set and seeded attacks.** The P5 golden set (E1 through E10) and
   the seeded-attack cases SA-01 through SA-15 are not in this repository.
   See [Known gaps](docs/testing.md#known-gaps--planned-tests).
@@ -283,7 +285,10 @@ with the test and coverage reports from CI attached. See
 
 ## Documentation
 
-The `docs/` folder holds the design summary, the runbook, and the test catalog.
+The `docs/` folder holds the [design summary](docs/design.md), the
+[runbook](docs/runbook.md), the [test catalog](docs/testing.md), the
+[Jackline](docs/jackline.md) governance discipline, and the
+[MAESTRO threat mapping](docs/security/maestro-threat-mapping.md).
 A documentation site, built from `docs/` and published with GitHub Pages, is
 planned and will cover how to run Shuriken, each component, and future releases.
 

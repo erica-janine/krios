@@ -186,7 +186,9 @@ deletes it with `events.jsonl`. A Critic draft verdict is a separate
 ## Platform governance
 
 KRIOS platform governance is realized through source tiering, claim grading, and
-logged exclusions (above). Shuriken clips into those rules.
+logged exclusions (above). Shuriken clips into those rules. The
+[Jackline](jackline.md) names this discipline and maps each part of it to a
+mechanism in the platform.
 
 ## P1 governance core
 
