@@ -20,6 +20,7 @@ from krios.guardrails.content import isolate_as_data, scan_untrusted
 from krios.llm import LLMClient
 from krios.output_style import DEFAULT_OUTPUT_STYLE, OutputStyle
 from krios.policy import Policy
+from krios.providers.errors import is_provider_failure
 from krios.shuriken.budget import BudgetExceeded
 from krios.shuriken.agents.schema import ExtractorOutput, ExtractorSchemaError, parse_extractor_output
 from krios.structured import output_schema
@@ -126,7 +127,7 @@ class ExtractorEvaluator:
                 index = futures[future]
                 try:
                     replies[index] = future.result()
-                except Exception as exc:  # a transport or provider failure is a rejection, not a repair
+                except Exception as exc:  # stored, then classified as a provider failure or a bad output
                     replies[index] = exc
         for reply in replies:
             # A budget halt is not a rejection of the source. Re-raise it so the
@@ -161,6 +162,21 @@ class ExtractorEvaluator:
             )
             return ExtractionResult(source.id, False, reason="SUSPECT_CONTENT")
         if isinstance(reply, Exception):
+            if is_provider_failure(reply):
+                detail = f"{reply.__class__.__name__}: {reply}"
+                self.engine.emit(
+                    "extractor_call_failed",
+                    source_id=source.id,
+                    claim_id=claim.id,
+                    error=detail[:400],
+                    retryable=True,
+                )
+                return ExtractionResult(
+                    source.id,
+                    False,
+                    reason="provider_error",
+                    error=detail[:400],
+                )
             self._reject(source.id, claim.id, reply.__class__.__name__)
             return ExtractionResult(source.id, False, reason="malformed", error=reply.__class__.__name__)
         if not isinstance(reply, str):

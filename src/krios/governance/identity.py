@@ -19,6 +19,18 @@ _ARXIV_ID = re.compile(
     r"(?:arxiv(?:\.org)?/(?:abs|pdf)/|arxiv[.:])(\d{4}\.\d{4,5})(?:v\d+)?",
     re.IGNORECASE,
 )
+# Modern Anthology ids (2021.acl-long.1) and legacy ids (P19-1001).
+# The venue token keeps a calendar date such as 2024.06.01 from matching.
+_ACL_VENUE = (
+    r"acl|emnlp|naacl|eacl|aacl|coling|tacl|findings|conll|ijcnlp|"
+    r"sigdial|semeval|anlp|hlt|cl"
+)
+_ACL_MODERN = re.compile(
+    rf"(?:https?://aclanthology\.org/|acl:)?"
+    rf"((?:19|20)\d{{2}}\.(?:{_ACL_VENUE})(?:-[a-z0-9]+)*\.\d+)\b",
+    re.IGNORECASE,
+)
+_ACL_LEGACY = re.compile(r"(?:https?://aclanthology\.org/|acl:)?([A-Z]\d{2}-\d{4})\b")
 _PARENS = re.compile(r"\([^)]*\)")
 _TITLE_NOISE = re.compile(r"[^a-z0-9\s]")
 _TITLE_SPACE = re.compile(r"\s+")
@@ -85,17 +97,53 @@ def canonical_work_key(value: str | None) -> str | None:
     return text
 
 
-def arxiv_key(source: Source) -> str | None:
-    """arXiv id from a DOI, a URL, or a work id. ``None`` when there is none."""
-    blob = " ".join(
+def _identifier_blob(source: Source) -> str:
+    return " ".join(
         part
         for part in (source.doi, source.url, source.work_id, source.published_doi)
         if part
     )
-    match = _ARXIV_ID.search(blob)
+
+
+def arxiv_key(source: Source) -> str | None:
+    """arXiv id from a DOI, a URL, or a work id. ``None`` when there is none."""
+    match = _ARXIV_ID.search(_identifier_blob(source))
     if not match:
         return None
     return "arxiv:" + match.group(1)
+
+
+def acl_key(source: Source) -> str | None:
+    """ACL Anthology id from a URL, a work id, or a DOI. ``None`` when there is none."""
+    blob = _identifier_blob(source)
+    modern = _ACL_MODERN.search(blob)
+    if modern:
+        return "acl:" + modern.group(1).lower()
+    legacy = _ACL_LEGACY.search(blob)
+    if legacy:
+        return "acl:" + legacy.group(1).upper()
+    return None
+
+
+def verifiable_identifier(source: Source) -> str | None:
+    """A resolvable id: a DOI that resolves, or an arXiv, ACL, or OpenAlex id.
+
+    A DOI that is present but does not resolve does not count by itself.
+    An arXiv DOI such as ``10.48550/arxiv.2207.05221`` still counts, because
+    the arXiv id is the identifier. An OpenAlex ``W`` id counts the same way.
+    """
+    if source.doi and source.doi_resolves is True:
+        return "doi:" + source.doi.strip()
+    arxiv = arxiv_key(source)
+    if arxiv:
+        return arxiv
+    acl = acl_key(source)
+    if acl:
+        return acl
+    work = canonical_work_key(source.work_id)
+    if work and work.startswith("openalex:"):
+        return work
+    return None
 
 
 def titles_match(left: str | None, right: str | None) -> bool:

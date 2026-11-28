@@ -154,7 +154,7 @@ class StatusChange:
     """One append-only demotion, exclusion, flag, or reversal.
 
     ``made_by`` is ``agent``, ``code``, or ``human``. ``reason_code`` is one of
-    the nine Module 6 codes. A retired name is stored as its canonical code.
+    the closed reason codes. A retired name is stored as its canonical code.
     """
 
     reason_code: str

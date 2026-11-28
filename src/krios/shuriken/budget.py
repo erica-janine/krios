@@ -179,12 +179,18 @@ class RunMeter:
         return cost
 
     def to_dict(self) -> dict[str, object]:
+        """Closed segments only. The open segment is added in ``end``.
+
+        Saving state before a model call must not sample the clock. A test
+        clock moves on every read, and a sample here would count as active
+        time the run did not spend.
+        """
         return {
             "cost_usd": round(self.cost_usd, 6),
             "input_tokens": self.input_tokens,
             "output_tokens": self.output_tokens,
             "estimated_calls": self.estimated_calls,
-            "active_seconds": round(self.elapsed(), 3),
+            "active_seconds": round(self.active_seconds, 3),
             "grants": self.grants,
         }
 

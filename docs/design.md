@@ -127,19 +127,20 @@ or excerpt ID, and time. Changes are reversible by a human `Decision` or automat
 when new evidence clears the condition. The final output lists sources considered
 and excluded or de-prioritized, with reasons.
 
-Module 6 is the authority for the reason-code list. The closed set has nine
-codes: the Module 5 eight, plus `SUSPECT_CONTENT`. Four earlier labels still
-canonicalize so they cannot enter the store as a tenth code:
+Module 6 is the authority for the reason-code list. The closed set has ten
+codes: the Module 5 eight, plus `SUSPECT_CONTENT` and `NO_TEXT`. Four earlier
+labels still canonicalize so they cannot enter the store as an eleventh code:
 `SUPERSEDED` → `DUPLICATE`, `VENUE_CHECK` → `BELOW_CUTOFF`, and
 `LOCATOR_MISMATCH` and `STALE` → `UNVERIFIABLE`.
 
 | Reason code | Trigger | Result |
 |---|---|---|
 | `RETRACTED` | Retraction flag | Excluded, before tiering |
-| `UNVERIFIABLE` | Not attributable, dated, or resolvable; excerpt not at its locator; or, once a currency window is set, a fast-moving source past that window | Pending; not cited. Code auto-reverses when the condition clears |
+| `UNVERIFIABLE` | Not attributable, dated, or resolvable; excerpt not at its locator; or, once a currency window is set, a fast-moving source past that window. A DOI that does not resolve is still verifiable when the record has an arXiv id, an ACL Anthology id, or an OpenAlex id | Pending; not cited. Code auto-reverses when the condition clears, including after a title-and-year lookup fills the gap |
 | `DUPLICATE` | Same DOI or work id, same independence group, or an earlier version of a work already held | Merged; counted once. The published version is the one that counts |
 | `BELOW_CUTOFF` | Credibility < 0.6, including a failed venue check | Demoted to corroborative |
-| `OFF_TOPIC` | Judged irrelevant, with excerpt ids. Before synthesis, code also applies it to an admitted source whose every committed excerpt on the plan's claims is neutral | Excluded from that claim |
+| `OFF_TOPIC` | Judged irrelevant, with excerpt ids. Before synthesis, code also applies it to an admitted source whose every committed excerpt on the plan's claims is neutral | Excluded from that claim. A source with no extractable text is `NO_TEXT`, not `OFF_TOPIC` |
+| `NO_TEXT` | Admitted source still has no text after an abstract fetch (OpenAlex `abstract_inverted_index`, then Crossref) | Pending, held for review. Not excluded, and not counted as off-topic |
 | `NOT_PUBLIC` | Licensed content | Excluded from public runs and the demo |
 | `TIER3_ONLY` | Claim supported only by T3 | Claim graded Low and flagged |
 | `RESEARCHER_DECISION` | Human override | As decided (`made_by="human"`) |
@@ -275,10 +276,16 @@ question through the gate and leaves the written synthesis to P4.
   the controller hands it, in parallel up to `extraction.max_concurrency`.
   Before that call, code skips a source with no extractable text, and a source
   whose title and text share no distinctive word with the claim. Each skip is
-  logged. If every claim on that source is skipped, code excludes it as
-  `OFF_TOPIC` with rule id `deterministic_prefilter` or `no_extractable_text`.
-  A source that overlaps any claim is still sent to the model. The reply must
-  match a schema. Malformed output is logged and dropped, not repaired.
+  logged. Empty text is not off-topic: code first tries to fetch an abstract
+  (OpenAlex inverted abstract, then a Crossref abstract). If text is still
+  missing, the source is held as `NO_TEXT` rather than excluded as
+  `OFF_TOPIC`. A lexical miss is still `OFF_TOPIC` with rule id
+  `deterministic_prefilter`. A source that overlaps any claim is still sent
+  to the model. The reply must match a schema. Malformed output is logged as
+  `extractor_output_rejected` and dropped, not repaired. A provider or
+  transport error is `extractor_call_failed` and stays retryable. It does not
+  consume the pair. `krios reextract` or `krios resume` calls the model again,
+  and the budget meter still applies.
   Proposals go through the governance engine: tier ceiling, locator check,
   `SUSPECT_CONTENT` scan, reason codes, and run-log events. Source text is
   wrapped as data. The model cannot set a grade, a route, or a credibility
@@ -300,10 +307,11 @@ synthesis. That is P4.
 
 - **Researcher.** `krios.shuriken.agents` asks Claude Opus for a typed plan:
   sub-questions, key claims, queries per adapter, inclusion and exclusion
-  criteria, and expected evidence types. A payload that does not match the
-  schema is logged and dropped. Plans go through the P1 plan search. The
-  accepted plan is frozen, hashed, versioned, and held. Any change is a new
-  version with a reason, and approval is cleared. When the gate says
+  criteria, expected evidence types, and `question_parts` (verbatim spans of
+  the question). A payload that does not match the schema is logged and
+  dropped. Plans go through the P1 plan search. The accepted plan is frozen,
+  hashed, versioned, and held. Any change is a new version with a reason,
+  and approval is cleared. When the gate says
   Continue, the Researcher proposes follow-up queries, at most two rounds.
   The approved scope stays. A follow-up that only restates it more narrowly,
   or that names a wider sentence, does not open a new plan version and does
@@ -315,6 +323,37 @@ synthesis. That is P4.
   sent. The skip is a `retrieve_skipped` event with reason
   `near_duplicate_query`. See
   [Follow-up approval envelope](#follow-up-approval-envelope).
+- **Question coverage.** Code splits a question into parts. A question mark
+  that is not the only one starts a new part. A coordinating conjunction
+  starts a new part when a comma precedes it, or when the next word starts a
+  clause (`how`, `what`, `can`, and the same kind of word). `benefits and
+  risks` stays one part, because that `and` joins nouns. A single clause is
+  not treated as a dropped part: a paraphrase can answer it without repeating
+  its words. When there are two or more parts, each part must share a content
+  word with at least one sub-question, one query, and one key claim. Words
+  shared by every part do not count, so a plan about only the first clause
+  does not cover the second. `question_parts` from the model are kept only
+  when each one is a span of the question text. If a plan drops a part, code
+  asks the Researcher once more and names the missing parts
+  (`plan:depth=N:parent=ID:coverage-retry`). If the second plan still drops a
+  part, the plan is still frozen and the plan-approval card, `krios status`,
+  and the report all show `uncovered_question_parts`. Plan search scales the
+  code score by `0.5 + 0.5 * covered / total` before the 80/20 mix, so a
+  complete plan outranks a partial one. A partial plan can still be held for
+  a person, and the card names the gap.
+- **Scope edit.** `krios decide --choice edit --scope "..."` replans when the
+  scope text changes by more than whitespace. The task key is `plan:replan`.
+  Code freezes the new queries, claims, and sub-questions as the next
+  version, hashes that plan, and opens a new plan-approval card. The event
+  is `plan_replanned`, with the old hash, the new hash, and the human reason.
+  A rejected replan tries the original plan task once (the prompt still
+  carries the new scope). If that is rejected too, the previous queries stay,
+  `plan_replan_failed` is logged, and the scope text still waits for
+  approval. `--edit-mode text` only replaces the scope string.
+  `--edit-mode replan` is the default when the scope changes. A follow-up
+  envelope does not auto-approve a human edit. The plan stays frozen until a
+  person approves it. A follow-up revision is still held to the same-or-narrower
+  envelope rules. A human edit is a new approval and is not inside the envelope.
 - **Critic.** Grok 4.7, read-only. It scores plans and must cite plan element
   ids. A score with no cited id is discarded and the code score is
   re-normalized. It may lower a tier or flag it. It cannot raise a tier above
@@ -342,14 +381,24 @@ synthesis. That is P4.
   The same clock, id sequence, scripts, and fixtures replay the same projection.
   Replay also needs the same adapter-load failures, because those events are
   part of the projection.
-- **CLI.** `krios run`, `krios approve-plan`, `krios decide`, `krios status`,
-  `krios calls`, and `krios replay` operate on a run directory. There is no web UI.
+- **CLI.** `krios run`, `krios approve-plan`, `krios decide`, `krios resume`,
+  `krios reextract`, `krios status`, `krios calls`, and `krios replay` operate
+  on a run directory. There is no web UI. `krios resume` reloads a run after a
+  crash, catches `state.json` up to the event log and the store (resolved
+  cards, and the id counter past every id already used), and continues until
+  the next blocking card. `krios decide` on a card that is already resolved
+  returns a notice and writes nothing. A contradiction the researcher already
+  settled is not briefed again. A new contradicting source opens one card and
+  quotes the earlier decision. The Critic brief for that card includes both
+  excerpts and the source metadata.
 
 ```bash
 krios run --question "..." --run-dir runs/example --fixtures corpus.json --scripts scripts.json
 krios status --run-dir runs/example
 krios approve-plan --run-dir runs/example --reason "Scope is right"
 krios decide --run-dir runs/example --card CARD --choice record_decision --reason "..."
+krios resume --run-dir runs/example
+krios reextract --run-dir runs/example
 krios replay --run-dir runs/example
 ```
 

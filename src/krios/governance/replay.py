@@ -31,6 +31,17 @@ class DeterministicClock:
         """Return the next instant without moving the clock."""
         return self._instant.isoformat()
 
+    def jump_past(self, instant: datetime) -> None:
+        """Make the next stamp strictly later than ``instant``.
+
+        Used when the saved clock is behind timestamps already in the log.
+        """
+        if instant.tzinfo is None:
+            instant = instant.replace(tzinfo=timezone.utc)
+        nxt = instant + timedelta(seconds=1)
+        if nxt > self._instant:
+            self._instant = nxt
+
 
 class SequenceIds:
     """Ids of the form ``id-0001``. Two sequences started together match."""
@@ -48,6 +59,19 @@ class SequenceIds:
     def issued(self) -> int:
         """How many ids this sequence has already handed out."""
         return self._n
+
+    def advance_to(self, issued: int) -> None:
+        """Move the counter forward so the next id is past ``issued``.
+
+        A crash can leave ``state.json`` behind the ids already written to
+        the store and the event log. Resume uses this so the next id does
+        not collide with one that was already used. The counter never moves
+        backward.
+        """
+        if issued < 0:
+            raise ValueError("issued must be zero or more")
+        if issued > self._n:
+            self._n = issued
 
 
 def read_events(path: str | Path) -> list[dict[str, Any]]:

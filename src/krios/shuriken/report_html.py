@@ -1,13 +1,17 @@
 """Self-contained HTML report.
 
-Built from the structured report view, not from Markdown. CSS and script are
-inlined. Source titles, excerpts, notes, and URLs are escaped. A work URL is
-linked only when it is http or https.
+Built from the structured report view, not from Markdown. CSS, script, and the
+KRIOS and Shuriken brand images from assets/brand/ are inlined (the images as
+base64 data URIs). Source titles, excerpts, notes, and URLs are escaped. A
+work URL is linked only when it is http or https.
 """
 
 from __future__ import annotations
 
+import base64
 import html
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from krios.shuriken.report_view import (
@@ -16,9 +20,9 @@ from krios.shuriken.report_view import (
     ClaimView,
     ExcludedView,
     FLAGGED_SECTION_POINTER,
+    KEY_TABLE_GROUPS,
     ReferenceView,
     ReportView,
-    key_sentences,
 )
 
 HTML_FILENAME = "report.html"
@@ -126,7 +130,20 @@ a:hover { text-decoration-thickness: 2px; }
 }
 .toc a:hover, .toc a:focus { background: var(--teal-soft); }
 .main { padding: 1.5rem 1.75rem 4rem; min-width: 0; }
-.brand { display: flex; flex-wrap: wrap; align-items: baseline; gap: .6rem 1rem; margin-bottom: .4rem; }
+.brand-banner { text-align: center; margin: 0 0 .35rem; }
+.krios-banner { display: block; width: min(800px, 100%); height: auto; margin: 0 auto; }
+.tagline {
+  text-align: center; font-style: italic; color: var(--muted);
+  margin: .15rem 0 1.1rem; font-size: 1.02rem;
+}
+.brand-lockup {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem;
+  margin: 0 0 .85rem;
+}
+.shuriken-badge { display: block; width: 72px; height: auto; }
+.toc-brand { margin: 0 0 1rem; }
+.toc-brand .shuriken-badge { width: 52px; }
+.brand { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
 .brand .mark {
   font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   font-size: .82rem; color: var(--teal);
@@ -246,6 +263,15 @@ ul.plain { padding-left: 1.2rem; }
 li { margin: .25rem 0; }
 .key-list { padding-left: 1.2rem; }
 .key-list li { margin: .35rem 0; }
+.key-table-wrap { margin: .6rem 0 0; }
+table.key-table { font-size: .95rem; }
+table.key-table th.nosort { cursor: default; }
+table.key-table .term { font-weight: 700; white-space: nowrap; color: var(--teal-dark); }
+table.key-table .group th {
+  background: var(--card); color: var(--teal-dark); cursor: default;
+  text-transform: none; letter-spacing: 0; font-size: .95rem;
+  border-bottom: 2px solid var(--teal); padding-top: .85rem;
+}
 footer.site {
   margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--line);
   color: var(--muted); font-size: .85rem;
@@ -267,6 +293,7 @@ footer.site {
   .toc .toc-toggle { display: inline-block; }
   .main { padding: 1rem 1rem 3rem; }
   header.report-header h1 { font-size: 1.45rem; }
+  .shuriken-badge { width: 56px; }
 }
 @media print {
   body { background: #fff; color: #111; font-size: 11pt; }
@@ -277,6 +304,8 @@ footer.site {
   details.block { display: block; border: 0; padding: 0; background: transparent; }
   details.block > *:not(summary) { display: block !important; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: .8em; color: #444; font-weight: 400; }
+  .krios-banner { width: 100%; max-width: 800px; }
+  .toc-brand { display: none !important; }
   .badge, .chip { border: 1px solid #333; }
   h2 { break-after: avoid; }
 }
@@ -431,6 +460,60 @@ def render_html(
     return "\n".join(parts)
 
 
+_BRAND_FILES = (
+    "krios-banner-light.png",
+    "krios-banner-dark.png",
+    "shuriken-badge-light.png",
+    "shuriken-badge-dark.png",
+)
+
+
+def _brand_dir() -> Path | None:
+    """Return the repo assets/brand directory when this checkout has it."""
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "assets" / "brand"
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+@lru_cache(maxsize=1)
+def _brand_data_uris() -> dict[str, str]:
+    """Map brand filenames to data URIs. Missing files are omitted."""
+    folder = _brand_dir()
+    if folder is None:
+        return {}
+    uris: dict[str, str] = {}
+    for name in _BRAND_FILES:
+        path = folder / name
+        if not path.is_file():
+            continue
+        payload = base64.b64encode(path.read_bytes()).decode("ascii")
+        uris[name] = f"data:image/png;base64,{payload}"
+    return uris
+
+
+def _brand_picture(
+    *,
+    light: str,
+    dark: str,
+    alt: str,
+    css_class: str,
+    width: int,
+) -> str:
+    """Light/dark <picture> using the same assets as the README, or empty."""
+    uris = _brand_data_uris()
+    if light not in uris or dark not in uris:
+        return ""
+    return (
+        "<picture>"
+        f'<source media="(prefers-color-scheme: light)" srcset="{uris[light]}">'
+        f'<img class="{_esc(css_class)}" src="{uris[dark]}" width="{width}" '
+        f'alt="{_esc(alt)}">'
+        "</picture>"
+    )
+
+
 def _esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
@@ -451,8 +534,17 @@ def _toc() -> str:
         ("reproducibility", "Reproducibility"),
     )
     links = "".join(f'<li><a href="#{anchor}">{_esc(label)}</a></li>' for anchor, label in items)
+    badge = _brand_picture(
+        light="shuriken-badge-light.png",
+        dark="shuriken-badge-dark.png",
+        alt="Shuriken",
+        css_class="shuriken-badge",
+        width=52,
+    )
+    brand = f'<div class="toc-brand">{badge}</div>' if badge else ""
     return (
         '<nav class="toc" aria-label="Table of contents">'
+        f"{brand}"
         "<h2>Contents</h2>"
         '<button type="button" class="toc-toggle" aria-expanded="false">Show</button>'
         f"<ol>{links}</ol></nav>"
@@ -476,10 +568,31 @@ def _header(
         bits.append(f"<span>Duration {_esc(_format_duration(active_seconds))}</span>")
     if run_label:
         bits.append(f"<span>Run {_esc(run_label)}</span>")
+    banner = _brand_picture(
+        light="krios-banner-light.png",
+        dark="krios-banner-dark.png",
+        alt="KRIOS: Knowledge & Research Intelligence Orchestration System",
+        css_class="krios-banner",
+        width=800,
+    )
+    badge = _brand_picture(
+        light="shuriken-badge-light.png",
+        dark="shuriken-badge-dark.png",
+        alt="Shuriken",
+        css_class="shuriken-badge",
+        width=110,
+    )
+    banner_block = f'<div class="brand-banner">{banner}</div>' if banner else ""
+    tagline = '<p class="tagline">Governed. Evidence-driven. Human-led.</p>'
+    lockup = (
+        f'<div class="brand-lockup">{badge}'
+        '<div class="brand"><span class="mark">KRIOS Shuriken</span>'
+        '<span class="tag">An evidence-governed multi-agent research system</span>'
+        "</div></div>"
+    )
     return (
         '<header class="report-header">'
-        '<div class="brand"><span class="mark">KRIOS Shuriken</span>'
-        '<span class="tag">Governed. Evidence-driven. Human-led.</span></div>'
+        f"{banner_block}{tagline}{lockup}"
         f'<h1 id="question">{_esc(view.question)}</h1>'
         f'<div class="meta-row">{"".join(bits)}</div></header>'
     )
@@ -522,12 +635,36 @@ def _summary(view: ReportView) -> str:
 
 
 def _key(view: ReportView) -> str:
-    items = "".join(f"<li>{_esc(sentence)}</li>" for sentence in key_sentences(view.policy_schema_version))
+    groups = []
+    for group, rows in KEY_TABLE_GROUPS:
+        groups.append(
+            f'<tr class="group"><th colspan="3" scope="colgroup">{_esc(group)}</th></tr>'
+        )
+        for term, meaning, use in rows:
+            groups.append(
+                "<tr>"
+                f'<th scope="row" class="term nosort">{_esc(term)}</th>'
+                f"<td>{_esc(meaning)}</td>"
+                f"<td>{_esc(use)}</td>"
+                "</tr>"
+            )
+    note = (
+        f"Graded under policy schema version {view.policy_schema_version}. "
+        "Full definitions: docs/design.md (Source tiering and claim grading) "
+        "and docs/runbook.md."
+    )
     return (
         '<section id="key"><h2>How to read this report</h2>'
         '<p class="note">Source tiers say what a source is allowed to do. '
         "Claim grades say how far a claim can be relied on.</p>"
-        f'<ul class="key-list">{items}</ul></section>'
+        '<div class="table-wrap key-table-wrap">'
+        '<table class="key-table">'
+        "<thead><tr>"
+        '<th class="nosort" scope="col">Term</th>'
+        '<th class="nosort" scope="col">Meaning</th>'
+        '<th class="nosort" scope="col">How to use it</th>'
+        f"</tr></thead><tbody>{''.join(groups)}</tbody></table></div>"
+        f'<p class="note">{_esc(note)}</p></section>'
     )
 
 
@@ -713,7 +850,8 @@ def _footer(run_label: str) -> str:
     return (
         '<footer class="site"><p>KRIOS Shuriken report'
         f"{which}. Source links point at the DOI or the recorded work URL. "
-        "This HTML file is self-contained and does not fetch external assets.</p></footer>"
+        "This HTML file is self-contained: brand images, CSS, and script are "
+        "inlined, and it does not fetch external assets.</p></footer>"
     )
 
 

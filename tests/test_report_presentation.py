@@ -13,7 +13,7 @@ from krios.policy import load_policy
 from krios.shuriken.agents.schemas import SynthesisDraft
 from krios.shuriken.report import critic_reasons_from_state, reconcile, render_report, run_identifier
 from krios.shuriken.report_html import render_html
-from krios.shuriken.report_view import build_report_view
+from krios.shuriken.report_view import KEY_TABLE_GROUPS, TIER_GRADE_KEY, build_report_view
 from tests.test_p4 import _run_example
 
 QUESTION = "Does a synthetic practice improve recall?"
@@ -183,11 +183,8 @@ def test_html_report_is_self_contained_and_escapes_text() -> None:
     assert "Spend $1.81" in page
     assert "19 min 13 sec" in page
     assert "Released with flags" in page
-    assert "<link" not in page
-    assert "src=" not in page
-    assert "@import" not in page
-    assert "url(http" not in page
-    assert "javascript:" not in page
+    _assert_self_contained(page)
+    _assert_branded_key_table(page)
     assert "<script>alert" not in page
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in page
     assert "https://doi.org/10.1145/3449287" in page
@@ -206,8 +203,8 @@ def test_cli_html_writes_a_file_for_the_fixture_run(tmp_path: Path, capsys) -> N
     assert page.startswith("<!DOCTYPE html>")
     assert "Does a synthetic practice improve recall?" in page
     assert 'href="https://synthetic.example/s1"' in page
-    assert "<link" not in page
-    assert "src=" not in page
+    _assert_self_contained(page)
+    _assert_branded_key_table(page)
     markdown = (run_dir / "report.md").read_text(encoding="utf-8")
     assert markdown == before
     assert "## References" in markdown
@@ -216,6 +213,48 @@ def test_cli_html_writes_a_file_for_the_fixture_run(tmp_path: Path, capsys) -> N
     assert "[link](https://synthetic.example/s1)" in markdown
     captured = capsys.readouterr()
     assert captured.out.startswith("<!DOCTYPE html>")
+
+
+
+def test_key_table_rows_keep_the_prose_wording() -> None:
+    derived = {
+        term: f"{meaning} {use}"
+        for _group, rows in KEY_TABLE_GROUPS
+        for term, meaning, use in rows
+    }
+    assert derived == dict(TIER_GRADE_KEY)
+
+
+def _assert_self_contained(page: str) -> None:
+    assert "<link" not in page
+    assert "@import" not in page
+    assert "url(http" not in page
+    assert "javascript:" not in page
+    for token in ("src=", "srcset="):
+        for chunk in page.split(token)[1:]:
+            value = chunk.lstrip()
+            assert value.startswith('"data:image/png;base64,'), value[:120]
+
+
+def _assert_branded_key_table(page: str) -> None:
+    assert 'alt="KRIOS: Knowledge &amp; Research Intelligence Orchestration System"' in page
+    assert 'alt="Shuriken"' in page
+    assert "krios-banner" in page
+    assert "shuriken-badge" in page
+    assert 'media="(prefers-color-scheme: light)"' in page
+    assert 'class="key-table"' in page
+    assert ">Term<" in page
+    assert ">Meaning<" in page
+    assert ">How to use it<" in page
+    assert ">Source tiers<" in page
+    assert ">Claim grades<" in page
+    for term in ("T1", "T2", "T3", "High", "Medium", "Low", "Low-Med"):
+        assert f">{term}<" in page
+    assert "It can support a finding when it is credible and independent." in page
+    assert "A High claim can carry a finding." in page
+    assert "Governed. Evidence-driven. Human-led." in page
+    assert "An evidence-governed multi-agent research system" in page
+    assert page.count("data:image/png;base64,") >= 4
 
 
 def _render(

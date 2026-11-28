@@ -51,7 +51,9 @@ _BRIEF_INSTRUCTIONS = (
     "winner and you do not set a grade. Return one JSON object and nothing else, "
     "with the keys competing_claims, likely_reasons, settling_evidence, and "
     "excerpt_ids. likely_reasons names moderators such as population, period, "
-    "method, or definition. Write in UK English. Do not include a ruling."
+    "method, or definition. The positions block includes each excerpt and the "
+    "source metadata for both sides. Use that text. Do not say the excerpt is "
+    "missing. Write in UK English. Do not include a ruling."
 )
 
 _DRAFT_INSTRUCTIONS = (

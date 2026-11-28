@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "krios"
-version = "1.0.0"
+version = "1.1.0"
 description = "KRIOS: Governed Research Intelligence. Shuriken is its evidence-governed multi-agent research system."
 readme = "README.md"
 license = "Apache-2.0"

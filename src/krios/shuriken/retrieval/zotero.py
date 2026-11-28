@@ -139,7 +139,7 @@ class ZoteroAdapter:
             headers={
                 "Zotero-API-Key": self.api_key,
                 "Zotero-API-Version": "3",
-                "user-agent": "KRIOS-Shuriken/1.0.0",
+                "user-agent": "KRIOS-Shuriken/1.1.0",
             },
             params={"q": term, "qmode": "everything", "format": "json", "limit": per_page},
         )

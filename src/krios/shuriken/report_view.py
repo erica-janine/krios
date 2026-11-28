@@ -62,40 +62,61 @@ FLAGGED_SECTION_POINTER = (
 )
 
 # Short definitions for the report. The full rules live in the design doc.
-TIER_GRADE_KEY: tuple[tuple[str, str], ...] = (
+# Each row is (term, meaning, how to use it). Meaning and use concatenate
+# with a space to the prose used in the Markdown key.
+KEY_TABLE_GROUPS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
     (
-        "T1",
-        "Peer-reviewed research only. It can support a finding when it is credible and independent.",
+        "Source tiers",
+        (
+            (
+                "T1",
+                "Peer-reviewed research only.",
+                "It can support a finding when it is credible and independent.",
+            ),
+            (
+                "T2",
+                "Institutional research with a disclosed methodology. Working papers and "
+                "preprints without peer review are capped at T2.",
+                "It can support a finding when it is credible and independent.",
+            ),
+            (
+                "T3",
+                "Practitioner cases and reporting.",
+                "Corroborative only, and never load-bearing on its own.",
+            ),
+        ),
     ),
     (
-        "T2",
-        "Institutional research with a disclosed methodology. Working papers and preprints "
-        "without peer review are capped at T2. It can support a finding when it is credible "
-        "and independent.",
+        "Claim grades",
+        (
+            (
+                "High",
+                "At least three independent T1 or T2 sources converge, with no credible contradiction.",
+                "A High claim can carry a finding.",
+            ),
+            (
+                "Medium",
+                "Two independent load-bearing sources, or three with a bounded contradiction.",
+                "Shown only with a flag.",
+            ),
+            (
+                "Low",
+                "A single source, a conceptual claim, or a contested claim.",
+                "Shown only with a flag.",
+            ),
+            (
+                "Low-Med",
+                "Reaches the Medium count only through forecast or secondary sources.",
+                "Never relied on for a finding.",
+            ),
+        ),
     ),
-    (
-        "T3",
-        "Practitioner cases and reporting. Corroborative only, and never load-bearing on its own.",
-    ),
-    (
-        "High",
-        "At least three independent T1 or T2 sources converge, with no credible contradiction. "
-        "A High claim can carry a finding.",
-    ),
-    (
-        "Medium",
-        "Two independent load-bearing sources, or three with a bounded contradiction. "
-        "Shown only with a flag.",
-    ),
-    (
-        "Low",
-        "A single source, a conceptual claim, or a contested claim. Shown only with a flag.",
-    ),
-    (
-        "Low-Med",
-        "Reaches the Medium count only through forecast or secondary sources. "
-        "Never relied on for a finding.",
-    ),
+)
+
+TIER_GRADE_KEY: tuple[tuple[str, str], ...] = tuple(
+    (term, f"{meaning} {use}")
+    for _group, rows in KEY_TABLE_GROUPS
+    for term, meaning, use in rows
 )
 
 

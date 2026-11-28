@@ -24,7 +24,8 @@ from krios.evidence_store import (
 )
 from krios.governance.credibility import score_credibility
 from krios.governance.errors import GovernanceError
-from krios.governance.identity import duplicate_reason
+from krios.governance.identity import duplicate_reason, verifiable_identifier
+from krios.shuriken.retrieval.normalize import normalize_doi
 from krios.governance.grades import GradeResult
 from krios.governance.grades import grade_claim as compute_grade
 from krios.governance.reasons import ReasonCode
@@ -152,6 +153,8 @@ class GovernanceEngine:
         self.clock = clock or WallClock()
         self.ids = ids or (lambda: uuid.uuid4().hex)
         self.as_of = _as_date(self.clock.now()) or date.today()
+        # Keyed by claim and evidence-id pair. A new contradicting source is a
+        # new pair and gets its own brief. The same pair is not briefed twice.
         self._briefs: dict[str, ContradictionBrief] = {}
         self._brief_calls: dict[str, int] = {}
 
@@ -479,6 +482,44 @@ class GovernanceEngine:
             note=note.strip(),
         )
 
+    def hold_no_text(self, source_id: str, *, note: str = "no_extractable_text") -> GuardrailDecision:
+        """Hold a source that still has no text after an abstract fetch.
+
+        Missing text is not the same as being off topic. The source stays
+        pending, with ``NO_TEXT``, for a person to review. It is not excluded
+        and it is not counted as ``OFF_TOPIC``.
+        """
+        if not note.strip():
+            raise GovernanceError("a no-text hold needs a reason")
+        source = self._require_source(source_id)
+        latest = self.store.status_changes(source_id=source_id)
+        if (
+            source.status == "pending"
+            and latest
+            and latest[-1].reason_code == ReasonCode.NO_TEXT.value
+            and not latest[-1].reversal
+        ):
+            return GuardrailDecision(
+                lane=Lane.HOLD_FOR_REVIEW,
+                checkpoint="evidence",
+                summary="Source already held for missing text",
+                reason_code=ReasonCode.NO_TEXT.value,
+            )
+        previous = source.status
+        source.status = "pending"
+        self.store.update_source(source)
+        return self._change(
+            reason=ReasonCode.NO_TEXT,
+            new_status="pending",
+            previous_status=previous,
+            lane=Lane.HOLD_FOR_REVIEW,
+            checkpoint="evidence",
+            summary="Source held for review because it has no extractable text",
+            source_id=source_id,
+            rule_or_excerpt_id=note.strip(),
+            note=note.strip(),
+        )
+
     def _exclude_off_topic(
         self,
         source_id: str,
@@ -558,6 +599,62 @@ class GovernanceEngine:
             reverses_id=latest[-1].id,
         )
         return source
+
+    def apply_work_resolution(
+        self,
+        source_id: str,
+        *,
+        doi: str | None = None,
+        openalex_id: str | None = None,
+        arxiv_id: str | None = None,
+        acl_id: str | None = None,
+        author: str | None = None,
+        published_at: str | None = None,
+        url: str | None = None,
+    ) -> Source:
+        """Fill identifiers from a title lookup, then auto-reverse when they clear.
+
+        Code still applies ``_unverifiable_note``. A lookup that does not
+        clear the gap leaves the source pending. An agent does not set the
+        grade.
+        """
+        source = self._require_source(source_id)
+        if doi:
+            source.doi = normalize_doi(doi) or doi.strip()
+            source.doi_resolves = True
+        if openalex_id and not (verifiable_identifier(source) or "").startswith("openalex:"):
+            if not (source.work_id and "W" in source.work_id):
+                source.work_id = openalex_id.strip()
+        if arxiv_id and "arxiv:" not in (verifiable_identifier(source) or ""):
+            token = arxiv_id.strip().removeprefix("arxiv:")
+            if not source.doi:
+                source.doi = f"10.48550/arxiv.{token}"
+                source.doi_resolves = True
+            elif not source.url:
+                source.url = f"https://arxiv.org/abs/{token}"
+        if acl_id and not (verifiable_identifier(source) or "").startswith("acl:"):
+            token = acl_id.strip().removeprefix("acl:")
+            if not source.url or "openalex.org" in source.url:
+                source.url = f"https://aclanthology.org/{token}"
+            elif not source.work_id:
+                source.work_id = f"acl:{token}"
+        if author and author.strip() and not (source.author and source.author.strip()):
+            source.author = author.strip()
+        if published_at and published_at.strip() and not (source.published_at and source.published_at.strip()):
+            source.published_at = published_at.strip()
+        if url and url.strip() and not source.url:
+            source.url = url.strip()
+        self.store.update_source(source)
+        if source.status != "pending":
+            return source
+        if self._unverifiable_note(source):
+            return source
+        return self.verify_source(
+            source_id,
+            author=source.author or "",
+            published_at=source.published_at or "",
+            doi_resolves=source.doi_resolves,
+        )
 
     def apply_human_decision(
         self,
@@ -669,7 +766,8 @@ class GovernanceEngine:
         """Resolve a mechanical conflict in code, or request one brief.
 
         The brief is discarded if it tries to rule. A second call for the same
-        claim does not call the Critic again.
+        evidence pair does not call the Critic again. A different pair, such as
+        a new contradicting source, does.
         """
         left = self._evidence_source(evidence_a_id)
         right = self._evidence_source(evidence_b_id)
@@ -694,10 +792,11 @@ class GovernanceEngine:
             grade = self.grade_claim(claim_id)
             return ConflictResult("mechanical", None, 0, False, grade)
 
-        if claim_id in self._briefs:
+        pair_key = _brief_key(claim_id, evidence_a_id, evidence_b_id)
+        if pair_key in self._briefs:
             return ConflictResult(
                 "substantive",
-                self._briefs[claim_id],
+                self._briefs[pair_key],
                 self._brief_calls.get(claim_id, 1),
                 False,
                 self.grade_claim(claim_id),
@@ -730,7 +829,7 @@ class GovernanceEngine:
                 settling_evidence="Further evidence would be needed to settle the conflict.",
                 excerpt_ids=(evidence_a_id, evidence_b_id),
             )
-        self._briefs[claim_id] = brief
+        self._briefs[pair_key] = brief
         pair = {evidence_a_id, evidence_b_id}
         already = any(
             {item.evidence_a_id, item.evidence_b_id} == pair
@@ -758,10 +857,23 @@ class GovernanceEngine:
         return ConflictResult("substantive", brief, self._brief_calls[claim_id], ruling_discarded, grade)
 
     def resolve_contested_claim(self, claim_id: str, *, note: str) -> GradeResult:
-        """Log a human decision and regrade. The claim can then be High."""
+        """Log a human decision and regrade. The claim can then be High.
+
+        A claim whose contradictions are already resolved is left untouched.
+        A second call does not insert another decision row or status change.
+        """
         if not note.strip():
             raise GovernanceError("a researcher decision requires a reason")
-        for item in self.store.contradictions(claim_id, unresolved_only=True):
+        unresolved = self.store.contradictions(claim_id, unresolved_only=True)
+        if not unresolved:
+            if self.store.get_claim(claim_id) is None:
+                raise KeyError(claim_id)
+            config = SufficiencyConfig(
+                min_independent_sources=self.policy.sufficiency.min_independent_sources,
+                min_credibility=self.policy.sufficiency.min_credibility,
+            )
+            return compute_grade(self.store, claim_id, config)
+        for item in unresolved:
             self.store.resolve_contradiction(item.id, note)
         self._change(
             reason=ReasonCode.RESEARCHER_DECISION,
@@ -1007,7 +1119,9 @@ class GovernanceEngine:
             missing.append("author")
         if not (source.published_at and source.published_at.strip()):
             missing.append("date")
-        if source.doi and source.doi_resolves is not True:
+        # A DOI that does not resolve is a gap unless an arXiv id, an ACL
+        # Anthology id, or an OpenAlex id already identifies the work.
+        if source.doi and source.doi_resolves is not True and verifiable_identifier(source) is None:
             missing.append("doi")
         if self._past_currency_window(source):
             missing.append("currency_window")
@@ -1050,6 +1164,11 @@ class GovernanceEngine:
         ):
             return right, "same_independence_group"
         return None
+
+
+def _brief_key(claim_id: str, left: str, right: str) -> str:
+    ordered = "\t".join(sorted((left, right)))
+    return f"{claim_id}\t{ordered}"
 
 
 def _as_date(value: str) -> date | None:

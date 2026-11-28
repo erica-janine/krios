@@ -1,12 +1,15 @@
 """Command line for one Shuriken run directory.
 
 ``krios run`` plans and stops for approval. ``krios approve-plan`` and
-``krios decide`` record human decisions and resume. ``approve-plan`` can
+``krios decide`` record human decisions and continue. ``approve-plan`` can
 grant a follow-up envelope (``--allow-follow-ups`` and ``--follow-up-budget``);
 without those flags the policy decides, and the shipped policy grants none.
 ``krios stop`` ends a run that has not yet written a report. When the gate
 is ready, approve and decide continue through synthesis and write a report
-if the draft passes. ``krios status`` reads the directory, including any
+if the draft passes. ``krios resume`` reloads a run after a crash, catches
+``state.json`` up to the event log and the store, and continues until the
+next blocking card. ``krios reextract`` retries extractor calls that failed
+in the provider. ``krios status`` reads the directory, including any
 envelope and the revisions code auto-approved under it. ``krios report``
 prints the Markdown report. ``krios report --html`` also writes a
 self-contained HTML file. ``krios replay`` runs the same decisions again
@@ -41,6 +44,7 @@ from krios.shuriken.report import (
 from krios.shuriken.report_html import HTML_FILENAME, render_html
 from krios.shuriken.report_view import build_report_view, render_markdown
 from krios.shuriken.retrieval.errors import RetrievalError
+from krios.shuriken.coverage import uncovered_question_notes
 from krios.shuriken.envelope import envelope_status_lines, report_governance_notes
 from krios.shuriken.retrieval.fixtures import load_fixture_adapters
 from krios.shuriken.retrieval.live import load_live_adapters
@@ -102,8 +106,34 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="When --choice approve, USD spend cap for follow-up work under the envelope",
     )
+    decide.add_argument(
+        "--edit-mode",
+        choices=("text", "replan"),
+        default=None,
+        help=(
+            "How a plan-approval edit is applied. replan runs the Researcher again "
+            "when the scope changes. text only replaces the scope string. "
+            "The default is replan when the scope changes."
+        ),
+    )
     _add_call_log(decide)
     _add_mailto(decide)
+
+    resume = sub.add_parser(
+        "resume",
+        help="Reconcile a run with its log and store, then continue until a blocking card",
+    )
+    resume.add_argument("--run-dir", required=True, type=Path)
+    _add_call_log(resume)
+    _add_mailto(resume)
+
+    reextract = sub.add_parser(
+        "reextract",
+        help="Retry extractor calls that failed because the provider or the transport failed",
+    )
+    reextract.add_argument("--run-dir", required=True, type=Path)
+    _add_call_log(reextract)
+    _add_mailto(reextract)
 
     halt = sub.add_parser("stop", help="Stop the run before the next step. No finding is written")
     halt.add_argument("--run-dir", required=True, type=Path)
@@ -143,6 +173,10 @@ def main(argv: list[str] | None = None) -> int:
             return _approve(args)
         if args.command == "decide":
             return _decide(args)
+        if args.command == "resume":
+            return _resume_run(args)
+        if args.command == "reextract":
+            return _reextract(args)
         if args.command == "stop":
             return _stop(args)
         if args.command == "status":
@@ -174,9 +208,16 @@ def render_status(run_dir: Path) -> str:
         f"plan_approved: {str(bool(plan.get('approved'))).lower() if plan else 'false'}",
         f"plan_hash: {plan.get('content_hash', '') if plan else ''}",
         f"plan_scope: {plan.get('scope', '') if plan else ''}",
-        f"steps: {state.get('steps', 0)}",
-        f"carries_finding: {str(bool(state.get('carries_finding'))).lower()}",
     ]
+    uncovered = plan.get("uncovered_question_parts") if plan else None
+    if isinstance(uncovered, list) and uncovered:
+        lines.append("uncovered_question_parts: " + " | ".join(str(item) for item in uncovered))
+    lines.extend(
+        [
+            f"steps: {state.get('steps', 0)}",
+            f"carries_finding: {str(bool(state.get('carries_finding'))).lower()}",
+        ]
+    )
     if state.get("stopped"):
         lines.append("stopped: true")
     meter_for_envelope = state.get("meter") if isinstance(state.get("meter"), dict) else {}
@@ -216,6 +257,11 @@ def render_status(run_dir: Path) -> str:
                 f"- {card.get('id')} {card.get('trigger')} {card.get('status')} "
                 f"[{card.get('mode')}] {card.get('uncertainty')}"
             )
+            card_parts = card.get("uncovered_question_parts")
+            if isinstance(card_parts, list) and card_parts:
+                lines.append(
+                    "  uncovered_question_parts: " + " | ".join(str(item) for item in card_parts)
+                )
             lines.extend(_card_review_lines(card))
     lines.append("grades:")
     store_path = run_dir / _STORE
@@ -291,6 +337,20 @@ def _approve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resume_run(args: argparse.Namespace) -> int:
+    session = _resume(args.run_dir, call_log=args.call_log, mailto=args.openalex_mailto)
+    view = session.resume()
+    print(render_view(view))
+    return 0
+
+
+def _reextract(args: argparse.Namespace) -> int:
+    session = _resume(args.run_dir, call_log=args.call_log, mailto=args.openalex_mailto)
+    view = session.reextract()
+    print(render_view(view))
+    return 0
+
+
 def _decide(args: argparse.Namespace) -> int:
     session = _resume(args.run_dir, call_log=args.call_log, mailto=args.openalex_mailto)
     view = session.decide(
@@ -301,6 +361,7 @@ def _decide(args: argparse.Namespace) -> int:
         tier=args.tier,
         allow_follow_ups=args.allow_follow_ups,
         follow_up_budget=args.follow_up_budget,
+        edit_mode=args.edit_mode,
     )
     print(render_view(view))
     return 0
@@ -369,11 +430,17 @@ def render_view(view: RunView) -> str:
     """One-screen summary after a command."""
     lines = [
         f"phase: {view.phase}",
-        f"plan_version: {'' if view.plan_version is None else view.plan_version}",
-        f"plan_approved: {str(view.plan_approved).lower()}",
-        f"plan_hash: {view.plan_hash or ''}",
-        f"carries_finding: {str(view.carries_finding).lower()}",
     ]
+    if view.notice:
+        lines.append(f"notice: {view.notice}")
+    lines.extend(
+        [
+            f"plan_version: {'' if view.plan_version is None else view.plan_version}",
+            f"plan_approved: {str(view.plan_approved).lower()}",
+            f"plan_hash: {view.plan_hash or ''}",
+            f"carries_finding: {str(view.carries_finding).lower()}",
+        ]
+    )
     if view.stopped:
         lines.append("stopped: true")
     lines.extend(view.envelope_lines)
@@ -386,6 +453,11 @@ def render_view(view: RunView) -> str:
         lines.append("open_cards:")
         for card in open_cards:
             lines.append(f"- {card.get('id')} {card.get('trigger')} {card.get('uncertainty')}")
+            card_parts = card.get("uncovered_question_parts")
+            if isinstance(card_parts, list) and card_parts:
+                lines.append(
+                    "  uncovered_question_parts: " + " | ".join(str(item) for item in card_parts)
+                )
             lines.extend(_card_review_lines(card))
     return "\n".join(lines)
 
@@ -542,11 +614,16 @@ def _adapters(
 def _governance_notes(state: dict[str, object]) -> tuple[str, ...]:
     handoff = state.get("handoff") if isinstance(state.get("handoff"), dict) else {}
     note = handoff.get("note") if isinstance(handoff, dict) else None
-    return report_governance_notes(
-        state.get("envelope"),
-        stopped=bool(state.get("stopped")),
-        stop_note=str(note) if isinstance(note, str) else None,
+    notes = list(
+        report_governance_notes(
+            state.get("envelope"),
+            stopped=bool(state.get("stopped")),
+            stop_note=str(note) if isinstance(note, str) else None,
+        )
     )
+    plan = state.get("plan") if isinstance(state.get("plan"), dict) else {}
+    notes.extend(uncovered_question_notes(plan.get("uncovered_question_parts") if plan else ()))
+    return tuple(notes)
 
 
 def _skipped_queries(value: object) -> dict[str, str]:
