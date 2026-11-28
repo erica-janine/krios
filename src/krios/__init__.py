@@ -6,4 +6,4 @@ rules, and the LLM wrapper. KRIOS Shuriken, the evidence-governed multi-agent
 research system, lives in :mod:`krios.shuriken`.
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"

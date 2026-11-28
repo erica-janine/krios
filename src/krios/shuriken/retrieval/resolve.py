@@ -15,6 +15,7 @@ import json
 import re
 from dataclasses import dataclass
 
+from krios import __version__
 from krios.evidence_store import Source
 from krios.governance.identity import acl_key, arxiv_key, titles_match
 from krios.http import HttpError, HttpTransport, UrllibTransport
@@ -70,7 +71,7 @@ def lookup_openalex(
         transport,
         f"{api_base.rstrip('/')}/works",
         params=params,
-        headers={"user-agent": f"KRIOS-Shuriken/0.0.1 (mailto:{mailto.strip()})"},
+        headers={"user-agent": f"KRIOS-Shuriken/{__version__} (mailto:{mailto.strip()})"},
     )
     if not isinstance(payload, dict):
         return None
@@ -102,7 +103,7 @@ def lookup_crossref(
         transport,
         f"{api_base.rstrip('/')}/works",
         params=params,
-        headers={"user-agent": "KRIOS-Shuriken/0.0.1"},
+        headers={"user-agent": f"KRIOS-Shuriken/{__version__}"},
     )
     message = payload.get("message") if isinstance(payload, dict) else None
     items = message.get("items") if isinstance(message, dict) else None
@@ -134,7 +135,7 @@ def fetch_openalex_abstract(
         transport,
         work_url,
         params={"mailto": mailto.strip()},
-        headers={"user-agent": f"KRIOS-Shuriken/0.0.1 (mailto:{mailto.strip()})"},
+        headers={"user-agent": f"KRIOS-Shuriken/{__version__} (mailto:{mailto.strip()})"},
     )
     if not isinstance(payload, dict):
         return ""
@@ -155,7 +156,7 @@ def fetch_crossref_abstract(
     payload = _get_json(
         transport,
         f"{api_base.rstrip('/')}/works/{doi}",
-        headers={"user-agent": "KRIOS-Shuriken/0.0.1"},
+        headers={"user-agent": f"KRIOS-Shuriken/{__version__}"},
     )
     message = payload.get("message") if isinstance(payload, dict) else None
     if not isinstance(message, dict):

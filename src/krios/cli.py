@@ -25,6 +25,7 @@ import json
 import sys
 from pathlib import Path
 
+from krios import __version__
 from krios.evidence_store import EvidenceStore
 from krios.governance.errors import GovernanceError
 from krios.http import HttpError
@@ -57,6 +58,7 @@ _STORE = "evidence.sqlite"
 def main(argv: list[str] | None = None) -> int:
     """Run a subcommand. Returns a process status code."""
     parser = argparse.ArgumentParser(prog="krios")
+    parser.add_argument("--version", action="version", version=f"krios {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     run = sub.add_parser("run", help="Plan a question and wait for approval")

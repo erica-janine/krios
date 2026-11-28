@@ -2,7 +2,7 @@
 
 This catalog lists every test function pytest collects from `tests/`. Each row is taken from that function's assertions. The suite has no golden-set module and no seeded-attack module. `tests/test_golden_fixes.py` holds regression tests for defects the golden-set runs found; it is not the golden set. Those gaps are named at the end.
 
-`pytest --collect-only -q` reports **258 tests** on the current tree. The rows below are those functions, in collection order.
+`pytest --collect-only -q` reports **259 tests** on the current tree. The rows below are those functions, in collection order.
 
 ## Running tests locally
 
@@ -475,6 +475,12 @@ These tests call `check_sufficiency` on the store. They do not assign source tie
 | `test_non_independent_sources_count_once` | — | Three sources that share an independence group count as one and are not sufficient. | Sources in one independence group count once. | L6 Security & Compliance |
 | `test_low_credibility_excluded` | — | A third source at credibility 0.3 does not make the claim sufficient, and the same records pass when the cutoff is lowered to 0.2. | Sources below the credibility cutoff do not count. | L6 Security & Compliance |
 | `test_unresolved_contradiction_blocks_until_resolved` | — | An unresolved contradiction blocks sufficiency even with three supporting sources, and resolving it lets the check pass. | An unresolved contradiction blocks a stop. | L6 Security & Compliance |
+
+### `tests/test_version.py`
+
+| Test | ID | What it proves | Rule | MAESTRO layer |
+|---|---|---|---|---|
+| `test_version_flag_prints_the_package_version_and_user_agents_follow` | — | `krios --version` prints `krios` and `krios.__version__` and exits 0; `pyproject.toml` carries the same version; the OpenAlex, Zotero, and resolver user agents are built from `__version__` with no hard-coded number; and `CHANGELOG.md` has a section for that version. | The version is defined once and every surface reports it. | L4 Deployment & Infrastructure |
 
 ### `tests/test_vectors.py`
 
