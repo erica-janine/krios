@@ -250,6 +250,8 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
 .built{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
 .built .card p{margin:0;font-size:21px;line-height:1.45}
 .built .card{padding:20px 24px}
+#slide-11 .sot{margin:14px 0 0;display:flex;gap:16px;align-items:baseline;font-size:21px;line-height:1.4;color:var(--text)}
+#slide-11 .sot .lbl{font-family:var(--display);font-size:14px;letter-spacing:.14em;text-transform:uppercase;color:var(--lime);font-weight:700;flex:none}
 /* Slide 5 goal, success, and boundaries */
 .gsb{padding:14px 22px}.gsb h3{margin-bottom:8px}
 .gsb dl{display:grid;grid-template-columns:130px 1fr;gap:6px 16px;margin:0;font-size:18px;line-height:1.38}
@@ -685,15 +687,16 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
     <div class="built">
       <div class="card"><h3>Python and one CLI</h3><p>Python 3.11 or later. One command-line tool, <code>krios</code>, with commands such as <code>run</code>, <code>approve-plan</code>, <code>decide</code>, <code>status</code>, and <code>resume</code>. No agent framework. The controller is plain Python.</p></div>
       <div class="card"><h3>Checked replies</h3><p>pydantic models define the JSON each agent must return. The schema is sent with each model call, and code checks every reply before it is used.</p></div>
-      <div class="card"><h3>One SQLite file</h3><p>SQLite holds the evidence store. sqlite-vec keeps the vector index in the same file. A sentence-transformers embedder is optional.</p></div>
+      <div class="card"><h3>SQLite evidence store</h3><p>Each run has its own SQLite evidence store, kept beside an append-only event log. The sqlite-vec index and embedder are built and tested but not yet used in question runs.</p></div>
       <div class="card"><h3>Two model APIs</h3><p>The Anthropic Messages API for Claude Opus and Sonnet. The xAI Responses API for Grok 4.7. Both are called with Python’s standard HTTP library.</p></div>
-      <div class="card"><h3>Two source APIs</h3><p>The OpenAlex API for scholarly works. The Zotero API for the researcher’s library, search and fetch only.</p></div>
+      <div class="card"><h3>Three source APIs</h3><p>The OpenAlex API for scholarly works. Crossref as a fallback after OpenAlex for title-and-year lookup and abstract fetch. The Zotero API for the researcher’s library, search and fetch only.</p></div>
       <div class="card"><h3>Policy and tests</h3><p>Rules and limits live in <code>config/policy.toml</code>. A mock mode runs offline for free. pytest runs in GitHub Actions, and each release has its test and coverage reports attached.</p></div>
     </div>
+    <p class="sot"><span class="lbl">Source of truth</span><span>KRIOS’s own governed record is the source of truth for what a run did. OpenAlex, Crossref, Zotero, and the models are inputs, never the authority.</span></p>
     <p class="caption">Checked against <code>pyproject.toml</code>, the README, and <code>docs/design.md</code> in the public repo.</p>
   </div>
   <div class="takeaway"><span class="t">Takeaway</span><p>KRIOS is plain Python with a SQLite store. The governance is code you can read and test.</p></div>
-  <aside class="notes-src"><p>Keep this short. The point is that nothing here is hidden in a framework. The rules are ordinary Python and a TOML policy file, and the tests run on every push.</p><p>Mock mode needs no API keys and costs nothing, so anyone can try the full flow.</p></aside>
+  <aside class="notes-src"><p>Keep this short. The point is that nothing here is hidden in a framework. The rules are ordinary Python and a TOML policy file, and the tests run on every push.</p><p>Mock mode needs no API keys and costs nothing, so anyone can try the full flow.</p><p>KRIOS’s own governed record is the source of truth for what a run did, because OpenAlex, Crossref, Zotero, and the models are only inputs, and their records can change.</p></aside>
   <img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true">
   <footer class="sfoot"><span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span><span>11 / 19</span></footer>
 </section><!-- 11 -->
