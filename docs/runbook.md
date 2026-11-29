@@ -239,7 +239,7 @@ verdict, the note, and any issues. Those fields are also in
   check fails, the command prints the reasons and the card stays open. A
   passing draft is released as human-edited and flagged: the report says the
   researcher edited it after the Critic declined, the Critic did not review
-  the edited text, and no sentence counts as an official finding.
+  the edited text, and no sentence passes release criteria.
 - `accept_flagged` releases the last draft that passed the code checks and
   marks the Critic review as waived.
 - `rerun` starts another capped review cycle.

@@ -99,6 +99,9 @@ contradiction. That default lives in [`config/policy.toml`](config/policy.toml)
 and in `SufficiencyConfig` (3 sources, credibility cutoff 0.6). Sources are
 tiered (T1/T2/T3), claims are graded (High/Medium/Low/Low-Med), and every
 demotion, exclusion, or reversal is logged with one of eleven reason codes.
+High means this deterministic source-count rule was met, not that a claim is
+strongly supported: independence, method quality, and whether a source supports
+the exact wording still involve judgment.
 
 See [`docs/design.md`](docs/design.md) for details.
 
