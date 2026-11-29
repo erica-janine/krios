@@ -66,6 +66,17 @@ provenance from evidence to claims to conclusions.
 - **The human stays responsible** for consequential interpretation. Shuriken escalates insufficient evidence, unresolved contradictions, ambiguity, and judgment calls rather than resolving them itself.
 - **Observations are not evidence.** Tool results become evidence only after explicit extraction and evaluation, recorded with excerpt, locator, stance, and credibility.
 - **LLM reasons; code governs.** The LLM interprets and reasons. Deterministic KRIOS code stores records, tracks status, keeps source metadata, enforces workflow rules, and decides when there is enough evidence to stop.
+- **The governed record is the source of truth.** KRIOS's own record is
+  the authority for what a run did. OpenAlex, Crossref, Zotero, and the
+  AI models are inputs and never the authority, because their records can
+  change and a Zotero library is the researcher's to edit. Within a run,
+  `events.jsonl` is the append-only history and `evidence.sqlite` is the
+  graded snapshot. `krios replay` re-runs the same decisions and checks
+  that a projection of the snapshot and the log still matches. Each run
+  has its own record, so there is no memory across runs yet
+  ([#37](https://github.com/erica-janine/krios/issues/37), v1.4.0).
+  External responses are not yet hashed or snapshotted
+  ([#36](https://github.com/erica-janine/krios/issues/36), v1.3.0).
 - **Structured memory, not chat history.** Short-term Shuriken working state plus a long-term SQLite store of sources, evidence, claim links, contradictions, searches, and decisions.
 
 ## Language convention
