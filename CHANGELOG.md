@@ -8,6 +8,13 @@ follows [Semantic Versioning](https://semver.org).
 
 ### Documentation
 
+- Renamed "official finding" to "passed release criteria" in the evaluation,
+  the examples index, the design notes, the runbook, and the testing notes.
+  The term described what the system established, not an external
+  endorsement. Code identifiers and generated report text are unchanged.
+- Stated in the README and `docs/evaluation.md` that High means the
+  deterministic source-count rule was met, not that a claim is strongly
+  supported.
 - Added `docs/evaluation.md` (evaluation criteria, how the golden set is built,
   and the ten-run scorecard with expected and actual outcomes, grades, flags,
   and costs, $11.56 in total) with three charts under `docs/evaluation/`.

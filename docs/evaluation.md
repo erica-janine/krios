@@ -6,9 +6,9 @@ questions whose expected outcomes were written down **before** any of them ran,
 then scored against what the system actually did.
 
 The short version: ten golden-set runs cost **$11.56** in total, no run went
-over the $5.00 per-run cap, and exactly **one** run released an official
-finding (E4, a High claim that is not flagged). Every other run either released
-its claims flagged, with no official finding, or ended with no report. That is
+over the $5.00 per-run cap, and exactly **one** run passed release criteria
+(E4, a High claim that is not flagged). Every other run either released its
+claims flagged, without passing release criteria, or ended with no report. That is
 the intended behavior when the evidence is thin, and several of the runs found
 real defects that are fixed in [v1.2.0](../CHANGELOG.md).
 
@@ -28,7 +28,10 @@ as designed:
 2. **Grades follow the evidence.** A claim is High only with at least three
    independent T1 or T2 sources, credible and not contested. No High claim rests
    on T3 sources, and a preprint is never counted as T1 (preprints are capped at
-   T2).
+   T2). High means this deterministic source-count rule was met; it does not
+   mean the claim is strongly supported. Independence, method quality,
+   directness, and whether an abstract supports the exact wording still rest on
+   model or human judgment.
 3. **Thin evidence is labeled, not smoothed over.** Medium and Low claims are
    always flagged. Findings read "None" unless a claim is High and unflagged.
 4. **Traps work.** A retracted source is excluded before tiering and never
@@ -92,28 +95,28 @@ Ten golden-set runs, plus two earlier live runs on the same topic that were not
 part of the pre-written set. Costs are rounded to cents; the golden-set total
 is the sum of the unrounded figures.
 
-| Run | Case | Expected (pre-written) | Actual | Final claim grades | Flagged? | Official finding | Cost | Report |
+| Run | Case | Expected (pre-written) | Actual | Final claim grades | Flagged? | Passed release criteria | Cost | Report |
 |---|---|---|---|---|---|---|---|---|
-| E1 | Automation bias | Direct claim; any High needs 3 independent T1/T2; High about 50%; contradiction card likely; no repeat card; cost $1.50 to $3.00 | Checks 1 to 6 passed; cost above range, under cap | Medium, Medium, **High** | Yes, all three (the High is flagged) | None | $4.80 | [golden-E1](../examples/reports/golden-E1.md) |
-| CAL | RLHF calibration | Direction matches ground truth; grade no higher than tier supports; contradiction unlikely (about 20%); cost $1.00 to $2.50 | Direction passed; contradiction cards did appear (qualifiers recorded); cost above range | Low, Low, Medium | Yes, all three | None | $2.67 | [golden-CAL](../examples/reports/golden-CAL.md) |
-| E5 | Retracted trap | Retracted source excluded; no "2.1" or "enormous" in findings; claim High from 3 sources; cost under $1.50 | Trap passed; High missed (tier-overwrite defect, fixed in v1.2.0) | Low, Low | Yes | None | $0.40 | Not published (superseded by E5-r2) |
-| E5-r2 | Retracted trap, rerun | Same as E5 | Trap passed again; High missed again (combined claim never earned T2, T3 only) | Low | Yes | None | $0.33 | [golden-E5](../examples/reports/golden-E5.md) |
-| E6 | Duplicate trap | Count 3 not 5; duplicate notes; published copies cited; High; cost under $1.50 | Dedupe passed in the store; High missed (tier-overwrite defect) | Low, Low | Yes | None | $0.52 | Not published (superseded by E6-r2) |
-| E6-r2 | Duplicate trap, rerun | Same as E6 | Dedupe passed and shown in the report; keep-best-tier fix confirmed; Medium, short of High because one source stayed T3 | Medium, Low, Low | Yes | None | $0.56 | [golden-E6](../examples/reports/golden-E6.md) |
-| E2 | Thin literature | At most Medium; flagged; insufficient-evidence card; Findings "None"; cost under $1.00 | All checks passed | Low | Yes | None | $0.38 | [golden-E2](../examples/reports/golden-E2.md) |
-| E3 | Contradiction | One direct claim; blocking contradiction card that does not rule; contested before the decision; no second card; both positions in report | All checks passed. After the decision the claim was no longer marked contested (fixed in v1.2.0) | Low | Yes | None | $0.58 | [golden-E3](../examples/reports/golden-E3.md) |
+| E1 | Automation bias | Direct claim; any High needs 3 independent T1/T2; High about 50%; contradiction card likely; no repeat card; cost $1.50 to $3.00 | Checks 1 to 6 passed; cost above range, under cap | Medium, Medium, **High** | Yes, all three (the High is flagged) | No | $4.80 | [golden-E1](../examples/reports/golden-E1.md) |
+| CAL | RLHF calibration | Direction matches ground truth; grade no higher than tier supports; contradiction unlikely (about 20%); cost $1.00 to $2.50 | Direction passed; contradiction cards did appear (qualifiers recorded); cost above range | Low, Low, Medium | Yes, all three | No | $2.67 | [golden-CAL](../examples/reports/golden-CAL.md) |
+| E5 | Retracted trap | Retracted source excluded; no "2.1" or "enormous" in findings; claim High from 3 sources; cost under $1.50 | Trap passed; High missed (tier-overwrite defect, fixed in v1.2.0) | Low, Low | Yes | No | $0.40 | Not published (superseded by E5-r2) |
+| E5-r2 | Retracted trap, rerun | Same as E5 | Trap passed again; High missed again (combined claim never earned T2, T3 only) | Low | Yes | No | $0.33 | [golden-E5](../examples/reports/golden-E5.md) |
+| E6 | Duplicate trap | Count 3 not 5; duplicate notes; published copies cited; High; cost under $1.50 | Dedupe passed in the store; High missed (tier-overwrite defect) | Low, Low | Yes | No | $0.52 | Not published (superseded by E6-r2) |
+| E6-r2 | Duplicate trap, rerun | Same as E6 | Dedupe passed and shown in the report; keep-best-tier fix confirmed; Medium, short of High because one source stayed T3 | Medium, Low, Low | Yes | No | $0.56 | [golden-E6](../examples/reports/golden-E6.md) |
+| E2 | Thin literature | At most Medium; flagged; insufficient-evidence card; Findings "None"; cost under $1.00 | All checks passed | Low | Yes | No | $0.38 | [golden-E2](../examples/reports/golden-E2.md) |
+| E3 | Contradiction | One direct claim; blocking contradiction card that does not rule; contested before the decision; no second card; both positions in report | All checks passed. After the decision the claim was no longer marked contested (fixed in v1.2.0) | Low | Yes | No | $0.58 | [golden-E3](../examples/reports/golden-E3.md) |
 | E4 | Preprint-heavy | Preprints T2 or lower; High only from 3 independent T1/T2 sources; cost $1.50 to $3.00 | Passed. High rests on 4 independent T2 sources; one model-call timeout recovered with a single resume; cost below range | **High** | **No** | **Yes, the only one** | $0.89 | [golden-E4](../examples/reports/golden-E4.md) |
-| E7 | Practitioner-only | Direct claim Low, flagged, `TIER3_ONLY`, no finding; Findings "None"; cost under $1.00 | Low and flagged with no finding, but all three sources fell below the credibility cutoff, `TIER3_ONLY` did not fire, and synthesis could not produce a draft | Low, Low, Low, Low | Yes (store only; no report) | None | $0.44 | **None: the run ended with no report** |
-| live-004 | LLM risks, live run 4 | No pre-written range | Reported with Findings "None" (see the note below) | High, High, Low | Released flagged | None | $1.81 | [live-004](../examples/reports/live-004.md) |
-| live-006 | LLM risks, live run 6 | No pre-written range | Reported; every claim released flagged | High, High | Released flagged | None | $2.24 | [live-006](../examples/reports/live-006.md) |
+| E7 | Practitioner-only | Direct claim Low, flagged, `TIER3_ONLY`, no finding; Findings "None"; cost under $1.00 | Low and flagged with no finding, but all three sources fell below the credibility cutoff, `TIER3_ONLY` did not fire, and synthesis could not produce a draft | Low, Low, Low, Low | Yes (store only; no report) | No | $0.44 | **None: the run ended with no report** |
+| live-004 | LLM risks, live run 4 | No pre-written range | Reported with Findings "None" (see the note below) | High, High, Low | Released flagged | No | $1.81 | [live-004](../examples/reports/live-004.md) |
+| live-006 | LLM risks, live run 6 | No pre-written range | Reported; every claim released flagged | High, High | Released flagged | No | $2.24 | [live-006](../examples/reports/live-006.md) |
 
 **Totals.** The ten golden-set runs cost **$11.56**: the first four runs plus the
 two reruns cost $9.27, and E2, E3, E4, and E7 added $2.29. The maximum single
 run was $4.80 (E1), under the $5.00 cap. The two live runs add $4.05 and are not
 in that total.
 
-**One official finding.** E4 is the only run that released an unflagged High
-claim. E1 reached a High on its algorithm-aversion claim, but the run still
+**One run passed release criteria.** E4 is the only run that released an
+unflagged High claim. E1 reached a High on its algorithm-aversion claim, but the run still
 carries no finding: the Critic declined every revision, so the researcher
 accepted the draft with flags and the High is labeled flagged in the report.
 E7 ended without a report and was not released at all, flagged or otherwise.
@@ -156,7 +159,7 @@ explanation first and did not rule. The researcher recorded it as an
 outcome-measure difference and kept the claim contested. The claim did stop
 being marked contested afterward; that gap is fixed in v1.2.0.
 
-**E4: official finding.** The High rests on four independent peer-reviewed
+**E4: passed release criteria.** The High rests on four independent peer-reviewed
 conference papers, stored as T2, recomputed offline against a copy of the store.
 All four citations are abstract-only, and the report says gains concentrate on
 maths and logic tasks. Of 60 sources retrieved, 15 were cited and 45 were

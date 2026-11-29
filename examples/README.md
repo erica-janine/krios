@@ -15,14 +15,14 @@ Nine reports from the evaluation described in
 generated, with one edit: the approver's name was replaced with "the
 researcher". Start with **live-006**, which is the walkthrough example.
 
-Every run here ended with **no official finding** except E4. "Flagged" means the
-claims were released with a flag and a visible label, so they are not official
-findings. Costs are the run's total, including replanning and decisions.
+Every run here ended **without passing release criteria** except E4. "Flagged"
+means the claims were released with a flag and a visible label, so they did not
+pass release criteria. Costs are the run's total, including replanning and decisions.
 
 | Report | Question | Final grades | Flagged? | Cost | What it shows |
 |---|---|---|---|---|---|
 | [live-006](reports/live-006.md) (**start here**) | What are the main risks of relying on large language models, and how can their outputs be evaluated? | High, High | Yes, all claims released flagged; the Critic did not accept the draft | $2.24 | The full report structure on a broad, real question: Findings, Critic reasons on record, excluded sources, reproducibility, and 59 references. It ran before the v1.2.0 fixes, so read its High grades as pre-fix results resting mostly on T3, abstract-level sources. |
-| [golden-E4](reports/golden-E4.md) | Does chain-of-thought prompting improve the accuracy of large language models on multi-step arithmetic reasoning benchmarks? | High | **No. Official finding** | $0.89 | The one unflagged High: four independent T2 sources, preprints held below T1, and 60 sources accounted for as 15 cited and 45 excluded. |
+| [golden-E4](reports/golden-E4.md) | Does chain-of-thought prompting improve the accuracy of large language models on multi-step arithmetic reasoning benchmarks? | High | **No. Passed release criteria** | $0.89 | The one unflagged High: four independent T2 sources, preprints held below T1, and 60 sources accounted for as 15 cited and 45 excluded. |
 | [golden-E1](reports/golden-E1.md) | Does automation bias reduce how often people override AI recommendations? | Medium, Medium, High | Yes, all three, including the High | $4.80 | Contradiction cards recorded as qualifiers, the Critic declining three drafts, and a researcher releasing the draft flagged. |
 | [golden-CAL](reports/golden-CAL.md) | Does RLHF make the token-probability confidence of large language models less well calibrated? | Low, Low, Medium | Yes | $2.67 | A calibration check against a known answer: the direction is right and no grade exceeds the evidence tier. |
 | [golden-E3](reports/golden-E3.md) | Does taking lecture notes by hand, rather than on a laptop, improve later test performance in university students? | Low | Yes | $0.58 | A contradiction between sources that measure different outcomes, shown under "Contested claims and decisions" with the recorded decision. |

@@ -626,7 +626,7 @@ report. It does not add a new retrieval adapter.
     when the stored DOI resolves as a DOI, and a second link when the work URL
     is not a `doi.org` URL. When the researcher releases a draft with
     `accept_flagged`, Findings lists those claims and labels them as flagged.
-    It does not say `None.` Official findings still require a Critic acceptance,
+    It does not say `None.` Passing release criteria still requires a Critic acceptance,
     grade High, and `carries_finding`. A Low claim in a Critic-accepted draft
     stays under Flagged claims.
   - contested claims, with both positions and the logged decision
