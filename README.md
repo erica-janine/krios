@@ -121,8 +121,8 @@ src/krios/                      KRIOS platform
   llm.py                        provider-agnostic LLM interface
   providers/                    Anthropic, xAI, and the mock client used by tests
   embeddings.py                 embedding interface; deterministic embedder by default
-  chunking.py                   structure-aware chunks for the vector index
-  vector_store.py               sqlite-vec index; Chroma is a deferred fallback
+  chunking.py                   structure-aware chunks for the vector index (built and tested, not yet wired into question runs)
+  vector_store.py               sqlite-vec index; Chroma is a deferred fallback (built and tested, not yet wired into question runs)
   shuriken/                     Shuriken agent system
     loop.py                     earlier ReAct outline; question runs use controller.py
     controller.py               plan, approve, retrieve, gate, synthesis, draft review
@@ -229,8 +229,10 @@ by default, keeps the claim contested with the decision shown, so it cannot
 be High (`[loops] decided_contradictions`). Draft review is capped at two revisions, then a decision
 card.
 
-P2 adds OpenAlex and Zotero adapters, DOI dedupe, chunking, a sqlite-vec
-index, per-agent model configuration, and the Extractor-Evaluator. Claude
+P2 adds OpenAlex and Zotero adapters, DOI and identity duplicate
+exclusion in governance, chunking and a sqlite-vec index that are
+built and tested but not yet used in question runs, per-agent model
+configuration, and the Extractor-Evaluator. Claude
 Opus (`claude-opus-5-5`) and Claude Sonnet (`claude-sonnet-5-5`) are the
 current Claude API ids for Opus 5.5 and Sonnet 5.5, checked on November 16,
 2026 against Anthropic's models overview. The Critic stays on Grok 4.7, a
@@ -289,6 +291,11 @@ and the scholarly-book ceiling. High counts independent sources, not source
 types; that choice is still open.
 
 ## Roadmap and known limitations
+
+Planned work is listed by target version on the
+[roadmap](https://github.com/erica-janine/krios/milestones), and
+[ongoing issues](https://github.com/erica-janine/krios/issues) are tracked
+on the issues page.
 
 - **MAESTRO mapping.** The [MAESTRO threat mapping](docs/security/maestro-threat-mapping.md)
   maps KRIOS Shuriken controls to the MAESTRO agentic-AI threat-modeling
