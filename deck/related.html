@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Related systems · KRIOS</title>
+<meta name="description" content="How KRIOS compares with existing research systems: what overlaps and how KRIOS is distinguished from each.">
+<style>
+
+
+@font-face{font-family:"Inter";src:url("assets/fonts/Inter-Variable.ttf") format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Oxanium";src:url("assets/fonts/Oxanium-Variable.ttf") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url("assets/fonts/JetBrainsMono-Variable.ttf") format("truetype");font-weight:100 800;font-display:swap}
+:root{
+  --bg:#0d1117;--bg2:#0f1620;--panel:#121b25;--panel2:#16222e;--line:#26394a;
+  --text:#e6edf3;--muted:#a9bcc6;--cyan:#7ee8f2;--teal:#6edce8;--deep:#0a5c6c;--deep2:#0e4a58;
+  --lime:#a6e36a;--amber:#f2c46d;--flag:#f0a090;--high:#7fd0a6;--med:#8bb4e8;--low:#f0b27a;
+  --focus:#ffd166;
+  --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:"Oxanium","Inter",system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;color:var(--text);font-family:var(--sans);font-size:18px;line-height:1.55;
+  background:radial-gradient(1200px 600px at 85% -10%,rgba(126,232,242,.08),transparent 60%),radial-gradient(900px 500px at -10% 110%,rgba(166,227,106,.05),transparent 60%),var(--bg);background-attachment:fixed}
+body::before{content:"";position:fixed;left:0;top:0;bottom:0;width:6px;background:linear-gradient(var(--cyan),var(--deep),var(--lime));z-index:1}
+a{color:var(--cyan)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:4px}
+.skip{position:absolute;left:-9999px;top:8px;z-index:50;background:var(--focus);color:#000;padding:8px 12px;border-radius:6px}
+.skip:focus{left:14px}
+b,strong{color:#fff;font-weight:650}
+code{font-family:var(--mono);font-size:.86em;color:var(--cyan);background:rgba(126,232,242,.08);padding:1px 6px;border-radius:4px}
+.wrap{max-width:1080px;margin:0 auto;padding:0 32px 0 40px}
+
+/* top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0 0}
+.back{display:inline-flex;align-items:center;gap:8px;font:600 16px var(--sans);color:var(--text);text-decoration:none;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:44px}
+.back:hover{border-color:var(--cyan)}
+.back svg{width:18px;height:18px}
+.corner-mark{height:60px;width:auto;opacity:.9}
+
+
+/* hero */
+header.hero{padding:30px 0 10px}
+.kicker{font-family:var(--display);font-size:16px;letter-spacing:.18em;text-transform:uppercase;color:var(--teal);margin:0 0 6px;font-weight:600}
+h1{font-family:var(--display);font-weight:700;font-size:clamp(36px,5.4vw,56px);line-height:1.08;margin:0 0 18px;color:#f2fbfd;letter-spacing:.01em}
+.lead{font-size:20px;line-height:1.5;margin:0 0 14px;max-width:64ch}
+.srcnote{font-size:15px;color:var(--muted);margin:14px 0 0;max-width:80ch}
+.top .marks{display:flex;align-items:center;gap:14px}
+.top .marks img{width:auto;opacity:.95}
+.top .marks .k{height:46px}
+footer.foot{border-top:1px solid var(--line);margin:30px 0 0;padding:22px 0 40px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;font-size:15px;color:var(--muted)}
+footer.foot .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);letter-spacing:.14em}
+footer.foot img{height:24px;width:auto}
+
+/* where KRIOS sits */
+.sits{margin:26px 0 0;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--lime);border-radius:12px;padding:16px 22px 14px 24px}
+.sits h2,.sec{font-family:var(--display);font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--lime);margin:0 0 10px;font-weight:600}
+.sits ul{margin:0;padding-left:20px;font-size:16.5px;line-height:1.5;columns:2;column-gap:34px}
+.sits li{margin:0 0 8px;break-inside:avoid}
+.sits .src{margin:8px 0 0;font:500 13.5px var(--mono);color:var(--muted)}
+
+/* comparison cards */
+h2.sec{color:var(--teal);margin:34px 0 12px}
+.systems{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.sys{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--cyan);border-radius:12px;padding:16px 22px 16px 24px}
+.sys .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin:0 0 4px}
+.sys h3{font-family:var(--display);font-weight:700;font-size:23px;line-height:1.2;margin:0;color:#f2fbfd}
+.sys .site{font:500 14px var(--mono);color:var(--cyan);overflow-wrap:anywhere}
+.sys .verdict{margin:0 0 12px;font-size:17.5px;font-weight:650;color:var(--amber)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.col{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.col h4{font-family:var(--display);font-size:13.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin:0 0 6px;font-weight:600}
+.col.dist h4{color:var(--lime)}
+.col p{margin:0;font-size:16.5px;line-height:1.5}
+.sys.close{border-left-color:var(--lime)}
+
+/* sources */
+ol.srclist{margin:0;padding-left:24px;font-size:15.5px;line-height:1.5;color:var(--text)}
+ol.srclist li{margin:0 0 6px;overflow-wrap:anywhere}
+.asof{margin:16px 0 0;font-size:15px;color:var(--muted)}
+
+@media (max-width:900px){.cols{grid-template-columns:1fr}.sits ul{columns:1}}
+@media (max-width:600px){body{font-size:17px}.wrap{padding:0 18px 0 24px}.corner-mark{height:44px}.top .marks .k{height:34px}.sys h3{font-size:20px}}
+@media print{body{background:var(--bg);-webkit-print-color-adjust:exact;print-color-adjust:exact}.back{display:none}.sys{break-inside:avoid}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the comparison</a>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Main KRIOS page</a>
+    <span class="marks"><img class="k" src="assets/brand/krios-icon-dark.png" alt="" aria-hidden="true"><img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true"></span>
+  </div>
+
+  <header class="hero">
+    <p class="kicker">KRIOS · Related systems</p>
+    <h1>Related systems</h1>
+    <p class="lead">These seven existing systems overlap most closely with KRIOS. For each one, this page lists what overlaps and where KRIOS stands.</p>
+    <p class="srcnote">Each overlap was checked against the system’s own public pages, listed under Sources. Comparison as of November 30, 2026. These products change often, so check each official page for its current features.</p>
+  </header>
+
+  <main id="main">
+    <section class="sits" aria-labelledby="h-sits">
+      <h2 id="h-sits">Key KRIOS features</h2>
+      <ul>
+        <li><b>Code sets source tiers.</b> Code sets a tier ceiling from metadata. Only peer-reviewed evidence reaches T1, preprints are capped at T2, and T3 never counts toward sufficiency.</li>
+        <li><b>The Critic runs on a different model vendor.</b> The policy loader rejects a Critic from the same model family as the agents that generate. The Critic can lower a tier but cannot raise one, set a grade, or choose a route.</li>
+        <li><b>Plan approval and blocking human gates.</b> The plan stays frozen until a person approves it. Insufficient evidence, unresolved contradictions, and judgment calls escalate to a person, and a held run resumes only after a logged human decision.</li>
+        <li><b>Grades follow an explicit sufficiency rule.</b> High needs at least three independent, credible T1 or T2 sources and no unresolved contradiction. High means that rule was met, not that the claim is proven.</li>
+        <li><b>Reason codes.</b> Every demotion, exclusion, or reversal is logged with one of eleven reason codes.</li>
+        <li><b>Cost caps.</b> Each run has a cost ceiling and a time limit, checked before every model call. Reaching either stops at a budget card with the run’s state saved.</li>
+        <li><b>The provenance record.</b> Each run keeps an append-only event log and a graded evidence snapshot. <code>krios replay</code> re-runs the same decisions and checks that the snapshot and the log still match.</li>
+      </ul>
+      <p class="src">From the KRIOS <a href="https://github.com/erica-janine/krios#readme">README</a> and <a href="https://github.com/erica-janine/krios/blob/main/docs/design.md">design summary</a>.</p>
+    </section>
+
+    <h2 class="sec" id="h-cmp">The comparison</h2>
+    <ol class="systems" aria-labelledby="h-cmp">
+      <li class="sys" aria-label="Elicit">
+        <div class="head"><h3>Elicit</h3><a class="site" href="https://elicit.com/solutions/systematic-review">elicit.com</a></div>
+        <p class="verdict">The strongest commercial comparator.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>Research agents, literature search, screening criteria, extraction with supporting quotations, sentence-level citations, exclusion reasons, editable workflows, and report versions.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>Traceability and auditable research workflows are already substantial parts of its offering. KRIOS needs to demonstrate the added value of its specific enforcement and release policies.</p></section>
+        </div>
+      </li>
+      <li class="sys" aria-label="FutureHouse / PaperQA2">
+        <div class="head"><h3>FutureHouse / PaperQA2</h3><a class="site" href="https://github.com/Future-House/paper-qa">github.com/Future-House/paper-qa</a></div>
+        <p class="verdict">A strong research-engine baseline.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>Agentic paper search, evidence gathering and scoring, and cited synthesis. FutureHouse also evaluates contradiction detection. Citation traversal is in FutureHouse’s internal tools but not yet in the open-source repo.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>Its documented emphasis is retrieval and synthesis performance. The emphasis in KRIOS includes explicit human authority and policy-controlled disposition of claims.</p></section>
+        </div>
+      </li>
+      <li class="sys" aria-label="DistillerSR">
+        <div class="head"><h3>DistillerSR</h3><a class="site" href="https://www.distillersr.com/products/distillersr-systematic-review-software">distillersr.com</a></div>
+        <p class="verdict">A serious governance comparator.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>AI-assisted evidence synthesis, screening, human review, and decision audit trails. Supports human-in-the-loop and automated workflows.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>Auditable evidence management has an established commercial market. A comparison with KRIOS should examine its precise claim and release controls, rather than treating auditability itself as new.</p></section>
+        </div>
+      </li>
+      <li class="sys" aria-label="Elsevier LeapSpace">
+        <div class="head"><h3>Elsevier LeapSpace</h3><a class="site" href="https://www.elsevier.com/products/leapspace/trust-and-security">elsevier.com/products/leapspace</a></div>
+        <p class="verdict">Close on inspectable claim support.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>Trust Cards explain how a cited source supports a statement. Claim Radar adds context from the broader literature.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>Those features address a meaningful part of the evidence-to-claim relationship in KRIOS, although they don’t establish an equivalent to its full control workflow.</p></section>
+        </div>
+      </li>
+      <li class="sys" aria-label="Scite">
+        <div class="head"><h3>Scite</h3><a class="site" href="https://scite.ai/features">scite.ai</a></div>
+        <p class="verdict">Close on finding corroboration and disagreement.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>Research answers with sources, citation-context inspection, supporting/contrasting/mentioning classifications, and retraction monitoring.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>Classifying how papers cite one another serves a different purpose from enforcing the disposition of a claim within a governed run.</p></section>
+        </div>
+      </li>
+      <li class="sys" aria-label="GPT Researcher">
+        <div class="head"><h3>GPT Researcher</h3><a class="site" href="https://github.com/assafelovic/gpt-researcher">github.com/assafelovic/gpt-researcher</a></div>
+        <p class="verdict">A useful orchestration baseline.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>Planning, specialized agents, recursive research, reviewing, and cited reports. Its project also documents human-review integrations.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>Multiple agents, reviewers, and human checkpoints already exist in open-source research tooling.</p></section>
+        </div>
+      </li>
+      <li class="sys close" aria-label="ResearchAgentLab">
+        <div class="head"><h3>ResearchAgentLab</h3><a class="site" href="https://github.com/hncpyj/research-agent-lab">github.com/hncpyj/research-agent-lab</a></div>
+        <p class="verdict">The closest conceptual neighbor.</p>
+        <div class="cols">
+          <section class="col"><h4>What overlaps with KRIOS</h4><p>Human-approved scientific intent, frozen protocols, versioned artifacts, approval gates, execution records, and checks restricting which results support claims.</p></section>
+          <section class="col dist"><h4>Where KRIOS stands</h4><p>It explicitly addresses silent drift from approved intent. It is a research prototype focused on experimental workflows, while KRIOS currently governs literature investigation and synthesis.</p></section>
+        </div>
+      </li>
+    </ol>
+
+    <h2 class="sec" id="h-src">Sources</h2>
+    <ol class="srclist" aria-labelledby="h-src">
+        <li>Elicit. (n.d.). <i>Systematic literature reviews</i>. <a href="https://elicit.com/solutions/systematic-review">https://elicit.com/solutions/systematic-review</a></li>
+        <li>Elicit. (n.d.). <i>Reports</i>. <a href="https://elicit.com/solutions/reports">https://elicit.com/solutions/reports</a></li>
+        <li>Elicit. (n.d.). <i>Research agent</i>. <a href="https://elicit.com/solutions/research-agent">https://elicit.com/solutions/research-agent</a></li>
+        <li>Elicit Help Center. (2026, September 17). <i>Collaborate in a shared Research Agent session</i>. <a href="https://support.elicit.com/en/articles/16649941-collaborate-in-a-shared-research-agent-session">https://support.elicit.com/en/articles/16649941-collaborate-in-a-shared-research-agent-session</a></li>
+        <li>FutureHouse. (n.d.). <i>paper-qa</i> [Computer software]. GitHub. <a href="https://github.com/Future-House/paper-qa">https://github.com/Future-House/paper-qa</a></li>
+        <li>Skarlinski, M. D., Cox, S., Laurent, J. M., Braza, J. D., Hinks, M., Hammerling, M. J., Ponnapati, M., Rodriques, S. G., &amp; White, A. D. (2024). Language agents achieve superhuman synthesis of scientific knowledge. <i>arXiv</i>. <a href="https://arxiv.org/abs/2409.13740">https://arxiv.org/abs/2409.13740</a></li>
+        <li>DistillerSR. (n.d.). <i>The DistillerSR platform</i>. <a href="https://www.distillersr.com/products/distillersr-systematic-review-software">https://www.distillersr.com/products/distillersr-systematic-review-software</a></li>
+        <li>Elsevier. (n.d.). <i>How LeapSpace supports trust and security</i>. <a href="https://www.elsevier.com/products/leapspace/trust-and-security">https://www.elsevier.com/products/leapspace/trust-and-security</a></li>
+        <li>Elsevier. (2026, January 12). <i>How do Trust Cards work?</i> LeapSpace Support Center. <a href="https://www.elsevier.support/leapspace/answer/how-do-trust-cards-work">https://www.elsevier.support/leapspace/answer/how-do-trust-cards-work</a></li>
+        <li>Scite. (n.d.). <i>Scite features</i>. <a href="https://scite.ai/features">https://scite.ai/features</a></li>
+        <li>GPT Researcher. (n.d.). <i>gpt-researcher</i> [Computer software]. GitHub. <a href="https://github.com/assafelovic/gpt-researcher">https://github.com/assafelovic/gpt-researcher</a></li>
+        <li>GPT Researcher. (n.d.). <i>Multi-agent assistant</i>. GitHub. <a href="https://github.com/assafelovic/gpt-researcher/tree/master/multi_agents">https://github.com/assafelovic/gpt-researcher/tree/master/multi_agents</a></li>
+        <li>hncpyj. (n.d.). <i>ResearchAgentLab</i> [Computer software]. GitHub. <a href="https://github.com/hncpyj/research-agent-lab">https://github.com/hncpyj/research-agent-lab</a></li>
+        <li>Henson, E. (2026). <i>KRIOS</i> README and design summary. GitHub. <a href="https://github.com/erica-janine/krios">https://github.com/erica-janine/krios</a></li>
+    </ol>
+    <p class="asof">All pages accessed November 30, 2026.</p>
+  </main>
+
+  <footer class="foot">
+    <span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span>
+    <span><a href="index.html">Main KRIOS page</a> · <a href="references.html">Full references list</a> · <a href="evolution.html">How the design evolved</a> · <a href="https://github.com/erica-janine/krios">github.com/erica-janine/krios</a></span>
+  </footer>
+</div>
+</body>
+</html>
