@@ -84,6 +84,12 @@ provenance from evidence to claims to conclusions.
   ([#36](https://github.com/erica-janine/krios/issues/36), v1.3.0).
 - **Structured memory, not chat history.** Short-term Shuriken working state plus a long-term SQLite store of sources, evidence, claim links, contradictions, searches, and decisions.
 
+## Related systems
+
+[Related systems](https://erica-janine.github.io/krios/related.html) compares KRIOS with
+seven existing research tools, including Elicit, PaperQA2, DistillerSR, and
+ResearchAgentLab. For each one it lists what overlaps and how KRIOS differs.
+
 ## Language convention
 
 Project docs, architecture docs, code comments, and checkpoint outlines are in
