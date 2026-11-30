@@ -60,6 +60,11 @@ provenance from evidence to claims to conclusions.
 > burst matches the four agents here. Please be aware live model calls are billed.
 > *See [Running KRIOS costs money](#running-krios-costs-money).*
 
+## Start here
+
+> [!NOTE]
+> Runbook (placeholder). A step-by-step runbook for setting up and running Shuriken is in progress. Until it's ready, see the setup steps below and [issue 29](https://github.com/erica-janine/krios/issues/29).
+
 ## Design principles
 
 - **Inspectable process, not just a fluent answer.** The researcher must know, not guess, what machine assistance produced.
