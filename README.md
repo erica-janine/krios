@@ -88,7 +88,7 @@ provenance from evidence to claims to conclusions.
 
 [Related systems](https://erica-janine.github.io/krios/related.html) compares KRIOS with
 seven existing research tools, including Elicit, PaperQA2, DistillerSR, and
-ResearchAgentLab. For each one it lists what overlaps and how KRIOS differs.
+ResearchAgentLab. For each one it lists what overlaps and where KRIOS stands.
 
 ## Language convention
 
