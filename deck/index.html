@@ -558,7 +558,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
     </div>
   </div>
   <div class="takeaway"><span class="t">Takeaway</span><p>Four specialized agents, a code controller, and a Critic from a different vendor.</p></div>
-  <aside class="notes-src"><p>1. Here’s who does what. The Researcher and the Synthesizer run on Claude Opus, and the Extractor-Evaluator runs on Claude Sonnet. The Critic runs on Grok, a different vendor, so it isn’t checking its own model family’s work. In short, agents propose and code disposes.</p><p>2. Once the plan is approved, the Shuriken loop runs on its own: goal, plan, act, observe, evaluate and update. Then it either continues, escalates to the researcher, or stops and synthesizes with provenance and uncertainty. Its memory is a structured SQLite store of sources, evidence, claim links, contradictions, searches and decisions, not chat history. I planned LangChain for the agent calls and the control loop, and dropped it because the design didn’t need it. The loop is the thing being governed, so it’s plain Python code that can be read and tested, and the agents call the models through one wrapper with typed outputs. That also means fewer moving parts, so there’s less to secure.</p><p>3. The guardrails are built in. The Critic is read-only, and any review that cites no claim or evidence ID is discarded. Zotero is search and fetch only. Retrieved text is treated as data, and text that looks like instructions to the model quarantines the source. Every check lands in one of four lanes: pass and log, flag, hold for review, or block or stop.</p></aside>
+  <aside class="notes-src"><p>1. Here’s who does what. The Researcher and the Synthesizer run on Claude Opus, and the Extractor-Evaluator runs on Claude Sonnet. The Critic runs on Grok, a different vendor, so it isn’t checking its own model family’s work. In short, agents propose and code disposes.</p><p>2. Once the plan is approved, the Shuriken loop runs on its own. It’s based on ReAct, which interleaves reasoning with action (Yao et al., 2023): goal, plan, act, observe, evaluate and update. Then it either continues, escalates to the researcher, or stops and synthesizes with provenance and uncertainty. Its memory is a structured SQLite store of sources, evidence, claim links, contradictions, searches and decisions, not chat history. I planned LangChain for the agent calls and the control loop, and dropped it because the design didn’t need it. The loop is the thing being governed, so it’s plain Python code that can be read and tested, and the agents call the models through one wrapper with typed outputs. That also means fewer moving parts, so there’s less to secure.</p><p>3. The guardrails are built in. The Critic is read-only, and any review that cites no claim or evidence ID is discarded. Zotero is search and fetch only. Retrieved text is treated as data, and text that looks like instructions to the model quarantines the source. Every check lands in one of four lanes: pass and log, flag, hold for review, or block or stop.</p></aside>
   <img class="corner-mark" src="assets/brand/shuriken-icon-dark-sm.png" alt="" aria-hidden="true">
   <footer class="sfoot"><span class="brand"><img src="assets/brand/krios-icon-dark.png" alt="">KRIOS · Governed Research Intelligence</span><span>7 / 19</span></footer>
 </section><!-- 7 -->
@@ -613,7 +613,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
     </div>
     <div class="col" style="gap:14px">
       <div class="card"><h3>Who sets the tier</h3>
-        <svg viewBox="0 0 540 150" width="100%" role="img" aria-labelledby="tier-t tier-d" style="display:block;margin:2px 0 8px">
+        <svg viewBox="0 0 540 162" width="100%" role="img" aria-labelledby="tier-t tier-d" style="display:block;margin:2px 0 8px">
           <title id="tier-t">Who sets the tier</title>
           <desc id="tier-d">Code reads source metadata and sets a tier ceiling. The Extractor-Evaluator, a model, proposes a tier at or below that ceiling. The Critic, another model, challenges load-bearing tiers. Code applies the rules and records the tier: T1, T2, or T3.</desc>
           <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#7ee8f2"/></marker></defs>
@@ -626,8 +626,8 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
             <text x="462" y="34" text-anchor="middle" fill="#fff" font-size="16">Critic</text><text x="462" y="56" text-anchor="middle" fill="#f6dca6" font-size="13" font-weight="500">challenges tiers</text>
             <g stroke="#7ee8f2" stroke-width="2" marker-end="url(#ar3)"><line x1="162" y1="39" x2="187" y2="39"/><line x1="358" y1="39" x2="383" y2="39"/>
             <path d="M462,70 V96 H300" fill="none"/><path d="M274,70 V96 H300" fill="none" marker-end="none"/></g>
-            <rect x="150" y="100" width="300" height="44" rx="10" fill="#0a5c6c" stroke="#a6e36a" stroke-width="2"/>
-            <text x="300" y="128" text-anchor="middle" fill="#fff" font-size="15">Code records the tier: <tspan fill="#a6e36a">T1 · T2 · T3</tspan></text>
+            <rect x="150" y="110" width="300" height="44" rx="10" fill="#0a5c6c" stroke="#a6e36a" stroke-width="2"/>
+            <text x="300" y="138" text-anchor="middle" fill="#fff" font-size="15">Code records the tier: <tspan fill="#a6e36a">T1 · T2 · T3</tspan></text>
           </g>
         </svg>
         <ol class="steps"><li><b>Code</b> sets a tier ceiling from metadata.</li><li>The <b>Extractor-Evaluator</b> proposes a tier at or below it.</li><li>The <b>Critic</b> challenges load-bearing tiers.</li></ol></div>
