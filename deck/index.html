@@ -695,7 +695,7 @@ table.t.dense{line-height:1.28}table.t.dense th{padding:6px 10px;font-size:14px}
       <div class="card"><h3>SQLite evidence store</h3><p>Each run has its own SQLite evidence store, kept beside an append-only event log. The sqlite-vec index and embedder are built and tested but not yet used in question runs.</p></div>
       <div class="card"><h3>Two model APIs</h3><p>The Anthropic Messages API for Claude Opus and Sonnet. The xAI Responses API for Grok 4.7. Both are called with Python’s standard HTTP library.</p></div>
       <div class="card"><h3>Three source APIs</h3><p>The OpenAlex API for scholarly works. Crossref as a fallback after OpenAlex for title-and-year lookup and abstract fetch. The Zotero API for the researcher’s library, search and fetch only.</p></div>
-      <div class="card"><h3>Policy and tests</h3><p>Rules and limits live in <code>config/policy.toml</code>. A mock mode runs offline for free. pytest runs in GitHub Actions, and each release has its test and coverage reports attached.</p></div>
+      <div class="card"><h3>Policy and tests</h3><p>Rules and limits live in <code>config/policy.toml</code>. A mock mode runs offline for free. Pytest runs in GitHub Actions, and each release has its test and coverage reports attached.</p></div>
     </div>
     <p class="sot"><span class="lbl">Source of truth</span><span>KRIOS’s own governed record is the source of truth for what a run did. OpenAlex, Crossref, Zotero, and the models are inputs, never the authority.</span></p>
     <p class="caption">Checked against <code>pyproject.toml</code>, the README, and <code>docs/design.md</code> in the public repo.</p>
