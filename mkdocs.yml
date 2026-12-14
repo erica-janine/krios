@@ -1,0 +1,58 @@
+site_name: KRIOS
+site_description: Governed research intelligence. Runbook and documentation for Shuriken, the evidence-governed multi-agent research system.
+repo_url: https://github.com/erica-janine/krios
+repo_name: erica-janine/krios
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - toc.follow
+
+hooks:
+  - tools/mkdocs_hooks.py
+
+validation:
+  omitted_files: info
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+nav:
+  - Home: index.md
+  - Shuriken:
+      - Get started: shuriken/index.md
+      - Tools and approaches: shuriken/tools-and-approaches.md
+      - Asking a good question: shuriken/asking-questions.md
+      - Your first live run: shuriken/walkthrough.md
+      - When Shuriken stops and asks you: shuriken/cards.md
+      - Reading your report: shuriken/reading-reports.md
+      - Curating your results: shuriken/curating.md
+      - When things go wrong: shuriken/troubleshooting.md
+      - Reference: shuriken/reference.md
+      - What's coming: shuriken/roadmap.md
+  - Developer docs:
+      - Developer runbook: runbook.md
+      - Design summary: design.md
+      - Evaluation: evaluation.md
+      - Test catalog: testing.md
+      - MAESTRO threat mapping: security/maestro-threat-mapping.md
+  - Related systems: https://erica-janine.github.io/krios/related.html
