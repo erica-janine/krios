@@ -22,6 +22,7 @@ env/
 htmlcov/
 reports/
 !examples/reports/
+site/
 
 # Local data, run logs, secrets
 *.sqlite

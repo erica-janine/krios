@@ -63,7 +63,7 @@ provenance from evidence to claims to conclusions.
 ## START HERE
 
 > [!NOTE]
-> Runbook (placeholder). A step-by-step runbook for setting up and running Shuriken is in progress. Until it's ready, see the setup steps below and [issue 29](https://github.com/erica-janine/krios/issues/29).
+> Runbook. A step-by-step runbook for setting up and running Shuriken is in [`docs/shuriken/`](docs/shuriken/index.md). It starts with a free practice run that needs no API keys. To browse it as a website, run `pip install -e '.[docs]'` and then `mkdocs serve`. Publishing it on GitHub Pages is still planned ([issue 29](https://github.com/erica-janine/krios/issues/29)).
 
 ## Design principles
 
