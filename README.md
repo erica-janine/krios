@@ -63,7 +63,7 @@ provenance from evidence to claims to conclusions.
 ## START HERE
 
 > [!NOTE]
-> Runbook. A step-by-step runbook for setting up and running Shuriken is in [`docs/shuriken/`](docs/shuriken/index.md). It starts with a free practice run that needs no API keys. To browse it as a website, run `pip install -e '.[docs]'` and then `mkdocs serve`. Publishing it on GitHub Pages is still planned ([issue 29](https://github.com/erica-janine/krios/issues/29)).
+> Runbook. A step-by-step runbook for setting up and running Shuriken is in [`docs/shuriken/`](docs/shuriken/index.md). It starts with a free practice run that needs no API keys. To browse it as a website, run `pip install -e '.[docs]'` and then `mkdocs serve`. Once this change merges, it is published at <https://erica-janine.github.io/krios/runbook/> ([issue 29](https://github.com/erica-janine/krios/issues/29)).
 
 ## Design principles
 
@@ -348,8 +348,9 @@ The `docs/` folder holds the [design summary](docs/design.md), the
 [MAESTRO threat mapping](docs/security/maestro-threat-mapping.md), and the
 [evaluation](docs/evaluation.md) with its golden-set scorecard. Sample reports
 are in [`examples/`](examples/README.md).
-A documentation site, built from `docs/` and published with GitHub Pages, is
-planned and will cover how to run Shuriken, each component, and future releases.
+The documentation site, built from `docs/` with MkDocs, covers how to run
+Shuriken and each component. Once this change merges, it is published at
+<https://erica-janine.github.io/krios/runbook/>.
 
 ## License and Additional Information
 

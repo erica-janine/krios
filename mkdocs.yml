@@ -1,5 +1,6 @@
 site_name: KRIOS
 site_description: Governed research intelligence. Runbook and documentation for Shuriken, the evidence-governed multi-agent research system.
+site_url: https://erica-janine.github.io/krios/runbook/
 repo_url: https://github.com/erica-janine/krios
 repo_name: erica-janine/krios
 edit_uri: edit/main/docs/
