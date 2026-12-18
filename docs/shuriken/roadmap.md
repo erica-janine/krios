@@ -35,9 +35,6 @@ A few items a new researcher may care about:
 - **Checking the Critic against a second reader.** Measuring how often a second
   researcher agrees with the Critic after reading the same excerpts
   ([issue #49](https://github.com/erica-janine/krios/issues/49)).
-- **This runbook as a published website.** The pages are built with MkDocs in
-  the repository. Publishing them on GitHub Pages is still planned
-  ([issue #29](https://github.com/erica-janine/krios/issues/29)).
 
 What changed in each released version is in the
 [changelog](../../CHANGELOG.md), and releases are on the
