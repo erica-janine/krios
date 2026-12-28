@@ -7,11 +7,19 @@ edit_uri: edit/main/docs/
 
 theme:
   name: material
+  logo: assets/logo-white.svg
+  favicon: assets/favicon.png
+  palette:
+    primary: teal
+    accent: teal
   features:
     - navigation.sections
     - navigation.top
     - content.code.copy
     - toc.follow
+
+extra_css:
+  - stylesheets/extra.css
 
 hooks:
   - tools/mkdocs_hooks.py

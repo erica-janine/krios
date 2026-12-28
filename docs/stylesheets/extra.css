@@ -1,0 +1,32 @@
+/* Match the deck's deep teal. Material's default teal does not give
+   white header text enough contrast. */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #0a5c6c;
+  --md-primary-fg-color--light: #0a5c6c;
+  --md-primary-fg-color--dark: #0e4a58;
+  --md-accent-fg-color: #0e4a58;
+  --md-accent-fg-color--transparent: #0e4a581a;
+}
+
+/* Slightly larger emblem within the original header height. */
+.md-header .md-header__button.md-logo {
+  padding-top: .2rem;
+  padding-bottom: .2rem;
+}
+
+/* Keep the detailed emblem readable without increasing the header height. */
+.md-header .md-header__button.md-logo img {
+  height: 1.6rem;
+}
+
+/* Show the emblem on smaller screens, between the menu and the site name. */
+@media screen and (max-width: 76.234375em) {
+  .md-header .md-header__button.md-logo:not([hidden]) {
+    display: inline-block;
+  }
+
+  .md-header__inner > label[for="__drawer"] {
+    order: -1;
+  }
+}
